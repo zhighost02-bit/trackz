@@ -1,0 +1,37 @@
+name: study_tracker
+description: "A new Flutter project."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  drift: ^2.20.0
+  drift_flutter: ^0.2.0
+  path: ^1.9.0
+  path_provider: ^2.1.4
+
+  flutter_local_notifications: ^17.2.2
+  permission_handler: ^12.0.1
+  audioplayers: ^6.0.0
+  vibration: ^3.0.0
+  provider: ^6.0.0
+  shared_preferences: ^2.3.1
+  flutter_foreground_task: any
+
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  drift_dev: ^2.20.0
+  build_runner: ^2.4.12
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
+    - assets/sounds/

@@ -1,0 +1,1756 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'timer_manager.dart';
+import 'package:study_tracker/sound/sfx.dart';
+
+class CustomTimerScreen extends StatefulWidget {
+  final String folderName;
+  final int folderId;
+
+  const CustomTimerScreen({
+    super.key,
+    required this.folderName,
+    required this.folderId,
+  });
+
+  @override
+  State<CustomTimerScreen> createState() => _CustomTimerScreenState();
+}
+
+class _CustomTimerScreenState extends State<CustomTimerScreen>
+    with TickerProviderStateMixin {
+  late AudioPlayer _audioPlayer;
+  late AnimationController _startAnimationController;
+  late Animation<double> _scaleAnimation;
+  late Animation<double> _opacityAnimation;
+  // User-defined quick select durations (in minutes)
+  List<int> _userQuickDurations = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _audioPlayer = AudioPlayer();
+    _audioPlayer.setReleaseMode(ReleaseMode.stop);
+    _audioPlayer.setVolume(1.0);
+
+    _startAnimationController = AnimationController(
+      duration: const Duration(milliseconds: 1000),
+      vsync: this,
+    );
+
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 1.2,
+    ).animate(CurvedAnimation(
+      parent: _startAnimationController,
+      curve: Curves.elasticOut,
+    ));
+
+    _opacityAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.0,
+    ).animate(CurvedAnimation(
+      parent: _startAnimationController,
+      curve: const Interval(0.0, 0.3, curve: Curves.easeIn),
+    ));
+
+    // Ensure a TimerSession exists for this folder after the first frame
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final timerManager = context.read<TimerManager>();
+      final existing = timerManager.getSessionForFolder(widget.folderId);
+      if (existing == null) {
+        timerManager.startNewSession(
+          folderId: widget.folderId,
+          folderName: widget.folderName,
+          minutes: 20,
+        );
+      }
+      // Load any persisted user quick durations
+      _loadUserQuickDurations();
+    });
+  }
+
+  @override
+  void dispose() {
+    _audioPlayer.dispose();
+    _startAnimationController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _startTimerWithAnimation(TimerManager timerManager) async {
+    // Check if there's a timer running in another folder
+    final currentActiveSession = timerManager.currentSession;
+    if (currentActiveSession != null &&
+        currentActiveSession.isRunning &&
+        currentActiveSession.folderId != widget.folderId) {
+
+      // Check if user has opted out of confirmation dialogs
+      final prefs = await _getPrefs();
+      final dontShowAgain = prefs.getBool('dont_show_timer_confirmation') ?? false;
+
+      if (!dontShowAgain) {
+        // Show confirmation dialog
+        final result = await showDialog<_ConfirmationResult>(
+          context: context,
+          builder: (context) => _TimerConfirmationDialog(),
+        );
+
+        if (result == null || !result.confirmed) return;
+
+        // Save preference if user opted out
+        if (result.dontShowAgain) {
+          await prefs.setBool('dont_show_timer_confirmation', true);
+        }
+      }
+
+      // Stop the current timer
+      await timerManager.completeSession();
+    }
+
+    // Start the animation
+    await _startAnimationController.forward();
+
+    // Start the timer for this folder
+    timerManager.startSessionForFolder(widget.folderId);
+
+    // Reset animation for next time
+    _startAnimationController.reset();
+  }
+
+  Future<SharedPreferences> _getPrefs() async {
+    return await SharedPreferences.getInstance();
+  }
+
+  Future<void> _loadUserQuickDurations() async {
+    final prefs = await _getPrefs();
+    final list = prefs.getStringList('user_quick_durations') ?? [];
+    setState(() {
+      _userQuickDurations = list.map((s) => int.tryParse(s) ?? 0).where((v) => v > 0).toList();
+    });
+  }
+
+  Future<void> _saveUserQuickDurations() async {
+    final prefs = await _getPrefs();
+    final list = _userQuickDurations.map((m) => m.toString()).toList();
+    await prefs.setStringList('user_quick_durations', list);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Timer - ${widget.folderName}'),
+        centerTitle: true,
+        leading: Navigator.of(context).canPop() ? null : const SizedBox(),
+      ),
+      body: Consumer<TimerManager>(
+        builder: (context, timerManager, _) {
+          // Get session for this folder (session is created after first frame)
+          TimerSession? session = timerManager.getSessionForFolder(widget.folderId);
+
+          // If this folder's session is running, make it the active session
+          if (session != null && session.isRunning && timerManager.currentSession?.folderId != widget.folderId) {
+            timerManager.startSessionForFolder(widget.folderId);
+          }
+
+          if (session == null) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final progress =
+              (session.totalSeconds - session.remainingSeconds) /
+                  session.totalSeconds;
+          final isFinished = session.remainingSeconds <= 0;
+
+          return SingleChildScrollView(
+            child: Column(
+              children: [
+                // Custom time picker slider section
+                _buildCustomTimePicker(context),
+                // Main circular progress timer
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        // Circular progress indicator with timer
+                        SizedBox(
+                          width: 280,
+                          height: 280,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              // Background circle
+                              Container(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Theme.of(context).brightness == Brightness.dark
+                                      ? Colors.grey[800]
+                                      : Colors.grey[100],
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Theme.of(context).brightness == Brightness.dark
+                                          ? Colors.black.withValues(alpha: 0.3)
+                                          : Colors.black.withValues(alpha: 0.1),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              // Progress circle (animated)
+                              CustomPaint(
+                                painter: TimerProgressPainter(
+                                  progress: progress,
+                                  isFinished: isFinished,
+                                  brightness: Theme.of(context).brightness,
+                                ),
+                                size: const Size(280, 280),
+                              ),
+                              // Center time display with animation
+                              AnimatedBuilder(
+                                animation: _startAnimationController,
+                                builder: (context, child) {
+                                  return Transform.scale(
+                                    scale: _scaleAnimation.value,
+                                    child: Opacity(
+                                      opacity: session.isRunning ? 1.0 : _opacityAnimation.value,
+                                      child: Container(
+                                        padding: const EdgeInsets.all(20),
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: Colors.transparent,
+                                        ),
+                                        child: _buildInlineTimePicker(
+                                          context,
+                                          timerManager,
+                                          session.totalSeconds ~/ 60,
+                                          isFinished,
+                                          session.isRunning,
+                                          session.remainingSeconds,
+                                          widget.folderId,
+                                          Theme.of(context).brightness,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 40),
+                        // Control buttons
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                          if (!session.isRunning)
+                            _buildPlayButton(context, session, timerManager)
+                            else
+                              _buildPauseButton(context),
+                            const SizedBox(width: 20),
+                            _buildResetButton(context, timerManager),
+                            const SizedBox(width: 20),
+                            _buildStopButton(context, timerManager),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              // (Info footer removed)
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _timePresetButton(BuildContext context, int minutes, String label) {
+    return Consumer<TimerManager>(
+      builder: (context, timerManager, _) {
+        final session = timerManager.currentSession;
+        final isActive =
+            session != null && session.totalSeconds == minutes * 60;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: isActive ? Colors.blue : Colors.grey[300],
+              foregroundColor: isActive ? Colors.white : Colors.black,
+            ),
+            onPressed: () => timerManager.updateSessionDuration(widget.folderId, minutes),
+            child: Text(label),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCustomTimePicker(BuildContext context) {
+    return Consumer<TimerManager>(
+      builder: (context, timerManager, _) {
+        final session = timerManager.getSessionForFolder(widget.folderId);
+        if (session == null) return const SizedBox.shrink();
+
+        final totalMinutes = session.totalSeconds ~/ 60;
+        final hours = totalMinutes ~/ 60;
+        final minutes = totalMinutes % 60;
+
+        final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+
+        return Container(
+          margin: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: isDarkMode
+                  ? [
+                      Colors.grey[800]!.withValues(alpha: 0.9),
+                      Colors.grey[700]!.withValues(alpha: 0.8),
+                      Colors.grey[600]!.withValues(alpha: 0.6),
+                    ]
+                  : [
+                      Colors.blue[50]!.withValues(alpha: 0.9),
+                      Colors.indigo[50]!.withValues(alpha: 0.8),
+                      Colors.purple[50]!.withValues(alpha: 0.6),
+                    ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isDarkMode
+                  ? Colors.grey[600]!.withValues(alpha: 0.5)
+                  : Colors.blue[200]!.withValues(alpha: 0.5),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: isDarkMode
+                    ? Colors.black.withValues(alpha: 0.3)
+                    : Colors.blue.withValues(alpha: 0.15),
+                blurRadius: 15,
+                offset: const Offset(0, 5),
+                spreadRadius: 2,
+              ),
+              BoxShadow(
+                color: isDarkMode
+                    ? Colors.black.withValues(alpha: 0.2)
+                    : Colors.white.withValues(alpha: 0.8),
+                blurRadius: 10,
+                offset: const Offset(0, -2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header with icon and title
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: isDarkMode
+                          ? Colors.grey[700]
+                          : Colors.blue[100],
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.access_time_rounded,
+                      color: isDarkMode
+                          ? Colors.grey[300]
+                          : Colors.blue[700],
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    'Custom Duration',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: isDarkMode
+                          ? Colors.white
+                          : Colors.black87,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // Current time display with enhanced styling
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: isDarkMode
+                          ? [Colors.grey[600]!, Colors.grey[800]!]
+                          : [Colors.blue[600]!, Colors.blue[800]!],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(25),
+                    boxShadow: [
+                      BoxShadow(
+                        color: isDarkMode
+                            ? Colors.black.withValues(alpha: 0.5)
+                            : Colors.blue.withValues(alpha: 0.3),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.timer,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        hours > 0
+                            ? '${hours}h ${minutes}m'
+                            : '${minutes}m',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Enhanced quick jump buttons with better layout
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: isDarkMode
+                      ? Colors.grey[800]!.withValues(alpha: 0.7)
+                      : Colors.white.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isDarkMode
+                        ? Colors.grey[600]!.withValues(alpha: 0.5)
+                        : Colors.blue[100]!.withValues(alpha: 0.5),
+                    width: 1,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.flash_on,
+                          size: 16,
+                          color: isDarkMode
+                              ? Colors.grey[400]
+                              : Colors.blue[600],
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Quick Select',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: isDarkMode
+                                ? Colors.white
+                                : Colors.blue[800],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        _quickDurationButton(context, timerManager, 1, '1m'),
+                        _quickDurationButton(context, timerManager, 5, '5m'),
+                        _quickDurationButton(context, timerManager, 15, '15m'),
+                        _quickDurationButton(context, timerManager, 30, '30m'),
+                        _quickDurationButton(context, timerManager, 60, '1h'),
+                        _quickDurationButton(context, timerManager, 120, '2h'),
+                        _quickDurationButton(context, timerManager, 480, '8h'),
+                        _quickDurationButton(context, timerManager, 1440, '24h'),
+                        // Add Preset button integrated with quick select
+                        _buildQuickSelectAddButton(context),
+                        // User-defined quick durations
+                        for (final m in _userQuickDurations)
+                          _quickDurationButton(context, timerManager, m, _formatMinutesLabel(m)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _quickDurationButton(BuildContext context, TimerManager timerManager,
+      int minutes, String label) {
+    final session = timerManager.currentSession;
+    final isActive =
+        session != null && session.totalSeconds == minutes * 60;
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+
+    return Material(
+      elevation: isActive ? 4 : 0,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: () {
+          SoundManager().playButtonClick();
+          timerManager.updateSessionDuration(widget.folderId, minutes);
+        },
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            gradient: isActive
+                ? LinearGradient(
+                    colors: [Colors.blue[600]!, Colors.blue[700]!],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  )
+                : LinearGradient(
+                    colors: isDarkMode
+                        ? [Colors.grey[700]!, Colors.grey[600]!]
+                        : [Colors.white, Colors.grey[50]!],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+            border: Border.all(
+              color: isActive ? Colors.blue[400]! : (isDarkMode ? Colors.grey[500]! : Colors.blue[200]!).withValues(alpha: 0.5),
+              width: 1.5,
+            ),
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: isActive
+                ? [
+                    BoxShadow(
+                      color: Colors.blue.withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: isActive ? Colors.white : (isDarkMode ? Colors.white : Colors.blue[700]),
+              letterSpacing: 0.3,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatMinutesLabel(int minutes) {
+    if (minutes >= 60) {
+      final h = minutes ~/ 60;
+      final m = minutes % 60;
+      return m == 0 ? '${h}h' : '${h}h ${m}m';
+    }
+    return '${minutes}m';
+  }
+
+  Widget _buildQuickSelectAddButton(BuildContext context) {
+    return Material(
+      elevation: 0,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: () {
+          SoundManager().playButtonClick();
+          _showAddPresetBottomSheet(context);
+        },
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Colors.white, Colors.grey[50]!],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            border: Border.all(
+              color: Colors.blue[200]!.withValues(alpha: 0.5),
+              width: 1.5,
+            ),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(Icons.add, size: 16, color: Colors.blue),
+              SizedBox(width: 6),
+              Text(
+                '+',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.blue,
+                  letterSpacing: 0.3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCustomPresetChip(BuildContext context, TimerManager timerManager, int minutes) {
+    final session = timerManager.currentSession;
+    final isActive = session != null && session.totalSeconds == minutes * 60;
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+
+    return Material(
+      elevation: isActive ? 4 : 0,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: () {
+          SoundManager().playButtonClick();
+          timerManager.updateSessionDuration(widget.folderId, minutes);
+        },
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            gradient: isActive
+                ? LinearGradient(
+                    colors: [Colors.blue[600]!, Colors.blue[700]!],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  )
+                : LinearGradient(
+                    colors: isDarkMode
+                        ? [Colors.grey[700]!, Colors.grey[600]!]
+                        : [Colors.white, Colors.grey[50]!],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+            border: Border.all(
+              color: isActive ? Colors.blue[400]! : (isDarkMode ? Colors.grey[500]! : Colors.blue[200]!).withValues(alpha: 0.5),
+              width: 1.5,
+            ),
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: isActive
+                ? [
+                    BoxShadow(
+                      color: Colors.blue.withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Stack(
+            children: [
+              Center(
+                child: Text(
+                  _formatMinutesLabel(minutes),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: isActive ? Colors.white : (isDarkMode ? Colors.white : Colors.blue[700]),
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ),
+              Positioned(
+                top: -2,
+                right: -2,
+                child: GestureDetector(
+                  onTap: () => _removeCustomPreset(minutes),
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.red[400],
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.close,
+                      size: 10,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _removeCustomPreset(int minutes) {
+    setState(() {
+      _userQuickDurations.remove(minutes);
+    });
+    _saveUserQuickDurations();
+  }
+
+  Widget _buildPlayButton(BuildContext context, TimerSession session, TimerManager timerManager) {
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: 70,
+      height: 70,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDarkMode
+              ? [Colors.teal[300]!, Colors.teal[500]!]
+              : [Colors.green[500]!, Colors.green[700]!],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: (isDarkMode ? Colors.teal : Colors.green).withValues(alpha: 0.4),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: FloatingActionButton(
+        heroTag: 'start',
+        onPressed: session.remainingSeconds > 0
+            ? () {
+                SoundManager().playButtonClick();
+                _startTimerWithAnimation(timerManager);
+              }
+            : null,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: Icon(
+          Icons.play_arrow,
+          size: 32,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPauseButton(BuildContext context) {
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: 70,
+      height: 70,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDarkMode
+              ? [Colors.amber[300]!, Colors.amber[500]!]
+              : [Colors.orange[500]!, Colors.orange[700]!],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: (isDarkMode ? Colors.amber : Colors.orange).withValues(alpha: 0.4),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Consumer<TimerManager>(
+        builder: (context, timerManager, child) => FloatingActionButton(
+          heroTag: 'pause',
+          onPressed: () {
+            SoundManager().playButtonClick();
+            timerManager.pauseSession();
+          },
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: Icon(
+            Icons.pause,
+            size: 32,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResetButton(BuildContext context, TimerManager timerManager) {
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: 60,
+      height: 60,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDarkMode
+              ? [Colors.cyan[300]!, Colors.cyan[500]!]
+              : [Colors.blue[500]!, Colors.blue[700]!],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: (isDarkMode ? Colors.cyan : Colors.blue).withValues(alpha: 0.4),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: FloatingActionButton(
+        heroTag: 'reset',
+        onPressed: () {
+          SoundManager().playButtonClick();
+          timerManager.resetSession();
+        },
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: Icon(
+          Icons.replay,
+          size: 26,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStopButton(BuildContext context, TimerManager timerManager) {
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: 60,
+      height: 60,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDarkMode
+              ? [Colors.pink[300]!, Colors.pink[500]!]
+              : [Colors.red[500]!, Colors.red[700]!],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: (isDarkMode ? Colors.pink : Colors.red).withValues(alpha: 0.4),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: FloatingActionButton(
+        heroTag: 'end',
+        onPressed: () async {
+          SoundManager().playButtonClick();
+          await timerManager.completeSession();
+          if (mounted) {
+            Navigator.of(context).pop();
+          }
+        },
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: Icon(
+          Icons.check_circle,
+          size: 26,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showAddPresetBottomSheet(BuildContext context) async {
+    int selectedHours = 0;
+    int selectedMinutes = 0;
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => Container(
+          margin: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.1),
+                blurRadius: 20,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Header
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Colors.purple[400]!, Colors.purple[600]!],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(20),
+                    topRight: Radius.circular(20),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.access_time,
+                      color: Colors.white,
+                      size: 24,
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'Add Custom Preset',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        Icons.close,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Content
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Select Duration',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Hours Picker
+                    const Text(
+                      'Hours',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.black54,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      height: 60,
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey[300]!),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: ListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: 25, // 0-24 hours
+                        itemBuilder: (context, index) {
+                          final isSelected = selectedHours == index;
+                          return GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                selectedHours = index;
+                              });
+                            },
+                            child: Container(
+                              width: 50,
+                              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: isSelected ? Colors.purple[100] : Colors.transparent,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: isSelected ? Colors.purple[400]! : Colors.grey[300]!,
+                                  width: isSelected ? 2 : 1,
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  index.toString(),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                    color: isSelected ? Colors.purple[700] : Colors.black87,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Minutes Picker
+                    const Text(
+                      'Minutes',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.black54,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      height: 60,
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey[300]!),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: ListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: 12, // 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55
+                        itemBuilder: (context, index) {
+                          final minuteValue = index * 5;
+                          final isSelected = selectedMinutes == minuteValue;
+                          return GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                selectedMinutes = minuteValue;
+                              });
+                            },
+                            child: Container(
+                              width: 50,
+                              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: isSelected ? Colors.purple[100] : Colors.transparent,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: isSelected ? Colors.purple[400]! : Colors.grey[300]!,
+                                  width: isSelected ? 2 : 1,
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  minuteValue.toString(),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                    color: isSelected ? Colors.purple[700] : Colors.black87,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Preview
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.purple[50],
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.purple[200]!),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.access_time,
+                            color: Colors.purple,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            selectedHours > 0
+                                ? '${selectedHours}h ${selectedMinutes}m'
+                                : '${selectedMinutes}m',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.purple,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Action Buttons
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              side: BorderSide(color: Colors.grey[400]!),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: Text(
+                              'Cancel',
+                              style: TextStyle(color: Colors.grey[700]),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () {
+                              SoundManager().playButtonClick();
+                              final totalMinutes = selectedHours * 60 + selectedMinutes;
+                              if (totalMinutes > 0 && !_userQuickDurations.contains(totalMinutes)) {
+                                // Update the parent state
+                                if (this.mounted) {
+                                  this.setState(() {
+                                    _userQuickDurations.add(totalMinutes);
+                                    _userQuickDurations.sort();
+                                  });
+                                  _saveUserQuickDurations();
+                                }
+                                Navigator.of(context).pop();
+                              }
+                            },
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              backgroundColor: Colors.purple[600],
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: const Text('Add Preset'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _timeMarker(int currentMinutes, int markerMinutes, String label) {
+    final isNear = (currentMinutes - markerMinutes).abs() <= 5; // Highlight if within 5 minutes
+
+    return Builder(
+      builder: (context) {
+        final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+        return Column(
+          children: [
+            // Small indicator dot
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isNear ? Colors.blue[600] : (isDarkMode ? Colors.blue[300] : Colors.blue[200]),
+                boxShadow: isNear
+                    ? [
+                        BoxShadow(
+                          color: Colors.blue.withValues(alpha: 0.4),
+                          blurRadius: 4,
+                          spreadRadius: 1,
+                        ),
+                      ]
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 4),
+            // Label
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: isNear ? FontWeight.bold : FontWeight.normal,
+                color: isNear ? Colors.blue[800] : (isDarkMode ? Colors.grey[400] : Colors.grey[500]),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+
+
+  Widget _buildInlineTimePicker(BuildContext context, TimerManager timerManager, int totalMinutes, bool isFinished, bool isRunning, int remainingSeconds, int folderId, Brightness brightness) {
+    final hours = totalMinutes ~/ 60;
+    final minutes = totalMinutes % 60;
+
+    return InlineTimePicker(
+      initialHours: hours,
+      initialMinutes: minutes,
+      isFinished: isFinished,
+      isRunning: isRunning,
+      remainingSeconds: remainingSeconds,
+      brightness: brightness,
+      onTimeChanged: (newHours, newMinutes) {
+        final newTotalMinutes = newHours * 60 + newMinutes;
+        if (newTotalMinutes > 0) {
+          timerManager.updateSessionDuration(folderId, newTotalMinutes);
+        }
+      },
+    );
+  }
+
+class InlineTimePicker extends StatefulWidget {
+  final int initialHours;
+  final int initialMinutes;
+  final bool isFinished;
+  final bool isRunning;
+  final int? remainingSeconds; // For countdown display
+  final Function(int hours, int minutes) onTimeChanged;
+  final Brightness brightness;
+
+  const InlineTimePicker({
+    super.key,
+    required this.initialHours,
+    required this.initialMinutes,
+    required this.isFinished,
+    required this.isRunning,
+    this.remainingSeconds,
+    required this.onTimeChanged,
+    required this.brightness,
+  });
+
+  @override
+  State<InlineTimePicker> createState() => _InlineTimePickerState();
+}
+
+class _InlineTimePickerState extends State<InlineTimePicker>
+    with TickerProviderStateMixin {
+  late int _hours;
+  late int _minutes;
+  bool _isHoursDragging = false;
+  bool _isMinutesDragging = false;
+  double _hoursDragStartY = 0.0;
+  double _minutesDragStartY = 0.0;
+  double _hoursDragStartValue = 0.0;
+  double _minutesDragStartValue = 0.0;
+  double _currentDragY = 0.0;
+
+  late AnimationController _hoursAnimationController;
+  late AnimationController _minutesAnimationController;
+  late Animation<double> _hoursScaleAnimation;
+  late Animation<double> _minutesScaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateDisplayValues();
+
+    _hoursAnimationController = AnimationController(
+      duration: const Duration(milliseconds: 150),
+      vsync: this,
+    );
+
+    _minutesAnimationController = AnimationController(
+      duration: const Duration(milliseconds: 150),
+      vsync: this,
+    );
+
+    _hoursScaleAnimation = Tween<double>(begin: 1.0, end: 1.1).animate(
+      CurvedAnimation(
+        parent: _hoursAnimationController,
+        curve: Curves.easeOut,
+      ),
+    );
+
+    _minutesScaleAnimation = Tween<double>(begin: 1.0, end: 1.1).animate(
+      CurvedAnimation(
+        parent: _minutesAnimationController,
+        curve: Curves.easeOut,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _hoursAnimationController.dispose();
+    _minutesAnimationController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(InlineTimePicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialHours != widget.initialHours ||
+        oldWidget.initialMinutes != widget.initialMinutes ||
+        oldWidget.isRunning != widget.isRunning ||
+        oldWidget.remainingSeconds != widget.remainingSeconds) {
+      _updateDisplayValues();
+    }
+  }
+
+  void _updateDisplayValues() {
+    if (widget.remainingSeconds != null) {
+      // Always show the current remaining time from the session
+      final remaining = widget.remainingSeconds!;
+      _hours = remaining ~/ 3600;
+      _minutes = (remaining % 3600) ~/ 60;
+    } else {
+      // Fallback to initial values if no remaining seconds
+      _hours = widget.initialHours;
+      _minutes = widget.initialMinutes;
+    }
+  }
+
+  void _onHoursDragStart(DragStartDetails details) {
+    if (!widget.isFinished) {
+      _isHoursDragging = true;
+      _hoursDragStartY = details.localPosition.dy;
+      _hoursDragStartValue = _hours.toDouble(); // Store the original value when drag starts
+      _currentDragY = _hoursDragStartY;
+    }
+  }
+
+  void _onHoursDragUpdate(DragUpdateDetails details) {
+    if (_isHoursDragging) {
+      _currentDragY = details.localPosition.dy;
+      // Calculate total drag distance from start position
+      final totalDragDistance = _hoursDragStartY - _currentDragY;
+      // Each 50px of drag changes by 1 unit
+      final valueChange = (totalDragDistance / 50).round();
+      // Calculate new value from the original start value
+      final newHours = (_hoursDragStartValue + valueChange).clamp(0, 23).toInt();
+
+      if (newHours != _hours) {
+        setState(() {
+          _hours = newHours;
+        });
+        // Update duration when dragging, regardless of running state
+        widget.onTimeChanged(_hours, _minutes);
+        // Add vibration feedback
+        HapticFeedback.lightImpact();
+      }
+    }
+  }
+
+  void _onHoursDragEnd(DragEndDetails details) {
+    setState(() {
+      _isHoursDragging = false;
+    });
+  }
+
+  void _onMinutesDragStart(DragStartDetails details) {
+    if (!widget.isFinished) {
+      _isMinutesDragging = true;
+      _minutesDragStartY = details.localPosition.dy;
+      _minutesDragStartValue = _minutes.toDouble(); // Store the original value when drag starts
+      _currentDragY = _minutesDragStartY;
+    }
+  }
+
+  void _onMinutesDragUpdate(DragUpdateDetails details) {
+    if (_isMinutesDragging) {
+      _currentDragY = details.localPosition.dy;
+      // Calculate total drag distance from start position
+      final totalDragDistance = _minutesDragStartY - _currentDragY;
+      // Each 50px of drag changes by 1 unit
+      final valueChange = (totalDragDistance / 50).round();
+      // Calculate new value from the original start value
+      final newMinutes = (_minutesDragStartValue + valueChange).clamp(0, 59).toInt();
+
+      if (newMinutes != _minutes) {
+        setState(() {
+          _minutes = newMinutes;
+        });
+        // Update duration when dragging, regardless of running state
+        widget.onTimeChanged(_hours, _minutes);
+        // Add vibration feedback
+        HapticFeedback.lightImpact();
+      }
+    }
+  }
+
+  void _onMinutesDragEnd(DragEndDetails details) {
+    setState(() {
+      _isMinutesDragging = false;
+    });
+  }
+
+  List<Widget> _buildHoursStackChildren() {
+    return [
+      // Main hours text with smooth animation
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        transitionBuilder: (Widget child, Animation<double> animation) {
+          return FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(scale: animation, child: child),
+          );
+        },
+        child: Text(
+          _hours.toString().padLeft(2, '0'),
+          key: ValueKey<int>(_hours),
+          style: TextStyle(
+            fontSize: 72,
+            fontWeight: FontWeight.bold,
+            color: widget.isFinished
+                ? Colors.green
+                : widget.brightness == Brightness.dark
+                    ? Colors.white
+                    : Colors.blue[800],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildMinutesStackChildren() {
+    return [
+      // Main minutes text with smooth animation
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        transitionBuilder: (Widget child, Animation<double> animation) {
+          return FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(scale: animation, child: child),
+          );
+        },
+        child: Text(
+          _minutes.toString().padLeft(2, '0'),
+          key: ValueKey<int>(_minutes),
+          style: TextStyle(
+            fontSize: 72,
+            fontWeight: FontWeight.bold,
+            color: widget.isFinished
+                ? Colors.green
+                : widget.brightness == Brightness.dark
+                    ? Colors.white
+                    : Colors.blue[800],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final statusText = widget.isFinished
+        ? 'Finished! 🎉'
+        : (_isHoursDragging || _isMinutesDragging)
+            ? 'Release to set'
+            : widget.isRunning
+                ? 'Running...'
+                : 'Hold and drag to change';
+
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        // Time display with draggable numbers
+        widget.isRunning
+            ? _buildRunningTimeDisplay()
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // Hours section
+                  GestureDetector(
+                    onVerticalDragStart: _onHoursDragStart,
+                    onVerticalDragUpdate: _onHoursDragUpdate,
+                    onVerticalDragEnd: _onHoursDragEnd,
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      height: 120,
+                      width: 90,
+                      color: Colors.transparent,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        clipBehavior: Clip.none,
+                        children: _buildHoursStackChildren(),
+                      ),
+                    ),
+                  ),
+
+                  // Colon separator
+                  Text(
+                    ':',
+                    style: TextStyle(
+                      fontSize: 72,
+                      fontWeight: FontWeight.bold,
+                      color: widget.isFinished
+                          ? Colors.green
+                          : widget.brightness == Brightness.dark
+                              ? Colors.white
+                              : Colors.blue[800],
+                    ),
+                  ),
+
+                  // Minutes section
+                  GestureDetector(
+                    onVerticalDragStart: _onMinutesDragStart,
+                    onVerticalDragUpdate: _onMinutesDragUpdate,
+                    onVerticalDragEnd: _onMinutesDragEnd,
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      height: 120,
+                      width: 90,
+                      color: Colors.transparent,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        clipBehavior: Clip.none,
+                        children: _buildMinutesStackChildren(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+        const SizedBox(height: 8),
+
+        // Status text
+        Builder(
+          builder: (context) {
+            final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+            return Text(
+              statusText,
+              style: TextStyle(
+                fontSize: 16,
+                color: isDarkMode ? Colors.grey[300] : Colors.grey[600],
+                fontWeight: FontWeight.w500,
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRunningTimeDisplay() {
+    if (widget.remainingSeconds == null) return const SizedBox();
+
+    final totalSeconds = widget.remainingSeconds!;
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
+    final seconds = totalSeconds % 60;
+
+    final textColor = widget.brightness == Brightness.dark ? Colors.white : Colors.blue[800];
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        // Hours (only show if > 0)
+        if (hours > 0) ...[
+          Text(
+            hours.toString().padLeft(2, '0'),
+            style: TextStyle(
+              fontSize: 42,
+              fontWeight: FontWeight.bold,
+              color: textColor,
+            ),
+          ),
+          Text(
+            ':',
+            style: TextStyle(
+              fontSize: 42,
+              fontWeight: FontWeight.bold,
+              color: textColor,
+            ),
+          ),
+        ],
+        // Minutes
+        Text(
+          minutes.toString().padLeft(2, '0'),
+          style: TextStyle(
+            fontSize: 42,
+            fontWeight: FontWeight.bold,
+            color: textColor,
+          ),
+        ),
+        // Minutes colon
+        Text(
+          ':',
+          style: TextStyle(
+            fontSize: 42,
+            fontWeight: FontWeight.bold,
+            color: textColor,
+          ),
+        ),
+        // Seconds
+        Text(
+          seconds.toString().padLeft(2, '0'),
+          style: TextStyle(
+            fontSize: 42,
+            fontWeight: FontWeight.bold,
+            color: textColor,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ConfirmationResult {
+  final bool confirmed;
+  final bool dontShowAgain;
+
+  _ConfirmationResult({required this.confirmed, required this.dontShowAgain});
+}
+
+class _TimerConfirmationDialog extends StatefulWidget {
+  const _TimerConfirmationDialog();
+
+  @override
+  State<_TimerConfirmationDialog> createState() => _TimerConfirmationDialogState();
+}
+
+class _TimerConfirmationDialogState extends State<_TimerConfirmationDialog> {
+  bool _dontShowAgain = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('End Previous Session?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'A timer is already running in another folder. '
+            'Starting a new timer will end the current session.',
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Checkbox(
+                value: _dontShowAgain,
+                onChanged: (value) {
+                  setState(() {
+                    _dontShowAgain = value ?? false;
+                  });
+                },
+              ),
+              const Expanded(
+                child: Text(
+                  "Don't show this again",
+                  style: TextStyle(fontSize: 14),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(
+            _ConfirmationResult(confirmed: false, dontShowAgain: _dontShowAgain),
+          ),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(
+            _ConfirmationResult(confirmed: true, dontShowAgain: _dontShowAgain),
+          ),
+          child: const Text('End & Start New'),
+        ),
+      ],
+    );
+  }
+}
+
+// Custom painter for the circular progress indicator
+class TimerProgressPainter extends CustomPainter {
+  final double progress;
+  final bool isFinished;
+  final Brightness brightness;
+
+  TimerProgressPainter({required this.progress, required this.isFinished, required this.brightness});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2 - 8;
+
+    // Draw outer ring
+    final ringPaint = Paint()
+      ..color = isFinished
+          ? Colors.green
+          : brightness == Brightness.dark
+              ? Colors.white
+              : Colors.blue
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 12
+      ..strokeCap = StrokeCap.round;
+
+    // Draw background arc
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -3.14159 / 2,
+      6.28318,
+      false,
+      Paint()
+        ..color = brightness == Brightness.dark ? Colors.grey[600]! : Colors.grey[300]!
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 12,
+    );
+
+  // Draw progress arc
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -3.14159 / 2,
+      6.28318 * progress,
+      false,
+      ringPaint,
+    );
+
+    // Draw center circle
+    canvas.drawCircle(
+      center,
+      radius - 8,
+      Paint()..color = brightness == Brightness.dark ? Colors.grey[700]! : Colors.white,
+    );
+  }
+
+  @override
+  bool shouldRepaint(TimerProgressPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.isFinished != isFinished ||
+        oldDelegate.brightness != brightness;
+  }
+}
+
+
+
+
+
+
+
