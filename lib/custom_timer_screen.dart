@@ -441,6 +441,12 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: isDarkMode
+      // ✅ Update folder duration when session ends
+      final folder = tree.getById(widget.folderId);
+      if (folder != null) {
+        folder.duration += durationPassed;
+        tree.save();
+      }
                       ? Colors.grey[800]!.withValues(alpha: 0.7)
                       : Colors.white.withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(16),
