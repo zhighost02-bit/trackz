@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'custom_timer_screen.dart';
+import 'timer_manager.dart';
+import 'todo_list_screen.dart';
 
 /// ------------------------------
 /// DATA MODEL
@@ -401,6 +404,16 @@ class _FoldersScreenState extends State<FoldersScreen> {
     super.initState();
     tree = FolderTreeController();
 
+    // Set up callback to update folder time when timer completes
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final timerManager = context.read<TimerManager>();
+      timerManager.onFolderTimeUpdate = (folderId, seconds) {
+        if (seconds > 0) {
+          tree.addStudySeconds(folderId, seconds);
+        }
+      };
+    });
+
     // Demo seed (remove if you want empty start)
     tree.createRoot('Renal');
     tree.createRoot('GIT');
@@ -465,43 +478,127 @@ class _FoldersScreenState extends State<FoldersScreen> {
           animation: tree,
           builder: (context, _) {
             final roots = tree.roots;
+            
+            // Calculate total study time across all folders
+            final totalSeconds = roots.fold(0, (sum, root) => sum + tree.subtreeStudySeconds(root.id));
 
             if (roots.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.folder_open, size: 48),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'No folders yet.',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Create a main folder, then long-press it to add subfolders.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          onPressed: () => _createRootFolder(context),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Create Folder'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return Column(
+              children: [
+                // Total time display card
+                Container(
+                  margin: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? Colors.grey.shade800.withValues(alpha: 0.8)
+                        : Colors.white.withValues(alpha: 0.9),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? Colors.black.withValues(alpha: 0.3)
+                            : Colors.black.withValues(alpha: 0.1),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                    border: Border.all(
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? Colors.grey.shade700
+                          : Colors.grey.shade200,
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
                     children: [
-                      const Icon(Icons.folder_open, size: 48),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'No folders yet.',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          gradient: LinearGradient(
+                            colors: [
+                              Theme.of(context).colorScheme.primary,
+                              Theme.of(context).colorScheme.primary.withValues(alpha: 0.8),
+                            ],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.timer_outlined,
+                          color: Colors.white,
+                          size: 28,
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Create a main folder, then long-press it to add subfolders.',
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 12),
-                      ElevatedButton.icon(
-                        onPressed: () => _createRootFolder(context),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Create Folder'),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Total',
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.grey.shade300
+                                    : Colors.grey.shade600,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _formatSeconds(totalSeconds),
+                              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.white
+                                    : Colors.black87,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ),
+                // Folder list
+                Expanded(child: _buildTreeList(context)),
+              ],
             );
-          }
-
-          return _buildTreeList(context);
-        },
-      ),
+          },
+        ),
       ),
     );
   }
@@ -510,7 +607,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
     final roots = tree.roots;
 
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 88, top: 8),
+      padding: const EdgeInsets.only(bottom: 88),
       itemCount: roots.length,
       itemBuilder: (context, index) {
         final root = roots[index];
@@ -528,7 +625,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
       margin: const EdgeInsets.symmetric(vertical: 3, horizontal: 8),
       child: Card(
         elevation: 2,
-        shadowColor: Theme.of(context).shadowColor.withOpacity(0.1),
+        shadowColor: Theme.of(context).shadowColor.withValues(alpha: 0.1),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
         ),
@@ -544,28 +641,25 @@ class _FoldersScreenState extends State<FoldersScreen> {
               final progress = tree.progressOf(node.id);
               final subtreeSeconds = tree.subtreeStudySeconds(node.id);
 
-              final isDim = node.isDone;
-
-              return Opacity(
-                opacity: isDim ? 0.55 : 1.0,
-                child: _FolderRow(
-                  key: ValueKey(node.id),
-                  name: node.name,
-                  depth: depth,
-                  isExpanded: node.isExpanded,
-                  hasChildren: tree._childrenOf(node.id).isNotEmpty,
-                  progress: progress,
-                  isDone: node.isDone,
-                  subtreeSeconds: subtreeSeconds,
-                  onTap: () => tree.toggleExpanded(node.id),
-                  onToggleDone: () {
-                    // Optional sound hook (if you have it)
-                    // Sfx.tap(); // uncomment if your Sfx has such method
-                    tree.toggleDone(node.id);
-                  },
-                  onTimer: () => _openTimerForFolder(context, node.id),
-                  onLongPress: () => _showFolderMenu(context, node.id),
-                ),
+              return _FolderRow(
+                key: ValueKey(node.id),
+                name: node.name,
+                depth: depth,
+                isExpanded: node.isExpanded,
+                hasChildren: tree._childrenOf(node.id).isNotEmpty,
+                progress: progress,
+                isDone: node.isDone,
+                subtreeSeconds: subtreeSeconds,
+                contentOpacity: node.isDone ? 0.55 : 1.0,
+                onTap: () => tree.toggleExpanded(node.id),
+                onToggleDone: () {
+                  // Optional sound hook (if you have it)
+                  // Sfx.tap(); // uncomment if your Sfx has such method
+                  tree.toggleDone(node.id);
+                },
+                onTimer: () => _openTimerForFolder(context, node.id),
+                onTodo: () => _openTodoListForFolder(context, node.id, node.name),
+                onLongPress: () => _showFolderMenu(context, node.id),
               );
             }).toList(),
           ),
@@ -596,20 +690,26 @@ class _FoldersScreenState extends State<FoldersScreen> {
       context,
       title: 'Create Folder',
       hint: 'Folder name',
-              initialValue: folder.name,
+      initial: '',
       action: 'Create',
     );
     if (name == null) return;
     tree.createRoot(name);
   }
 
-  Future<void> _openTimerForFolder(BuildContext context, String folderId) async {
-    // You said you already have the timers tab/screen.
-    // This implementation expects the timer screen to pop with:
-    //   Navigator.pop(context, secondsStudiedInt);
-    //
-    // If your timer returns Duration instead, it still works.
+  Future<void> _openTodoListForFolder(BuildContext context, String folderId, String folderName) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TodoListScreen(
+          folderName: folderName,
+          folderId: folderId,
+        ),
+      ),
+    );
+  }
+  
 
+  Future<void> _openTimerForFolder(BuildContext context, String folderId) async {
     final node = tree.getById(folderId);
     if (node == null) return;
 
@@ -617,7 +717,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
       MaterialPageRoute(
         builder: (_) => CustomTimerScreen(
           folderName: node.name,
-          folderId: 0,
+          folderId: folderId,
         ),
       ),
     );
@@ -820,13 +920,12 @@ class _FoldersScreenState extends State<FoldersScreen> {
                         newIndex: newIndex,
                       );
                     },
-                    itemBuilder: (c, i) {
-                      final s = siblings[i];
+                    itemBuilder: (ctx2, idx) {
+                      final s = siblings[idx];
                       return ListTile(
-                        key: ValueKey('sib_${s.id}'),
-                        leading: const Icon(Icons.drag_handle),
-                        title: Text(s.name, overflow: TextOverflow.ellipsis),
-                        subtitle: Text(_formatSeconds(tree.subtreeStudySeconds(s.id))),
+                        key: ValueKey(s.id),
+                        title: Text(s.name),
+                        trailing: const Icon(Icons.drag_handle),
                       );
                     },
                   ),
@@ -920,10 +1019,13 @@ class _FolderRow extends StatelessWidget {
   final bool isDone;
   final int subtreeSeconds;
 
+  final double contentOpacity;
+
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final VoidCallback onToggleDone;
   final VoidCallback onTimer;
+  final VoidCallback onTodo;
 
   const _FolderRow({
     super.key,
@@ -934,10 +1036,12 @@ class _FolderRow extends StatelessWidget {
     required this.progress,
     required this.isDone,
     required this.subtreeSeconds,
+    required this.contentOpacity,
     required this.onTap,
     required this.onLongPress,
     required this.onToggleDone,
     required this.onTimer,
+    required this.onTodo,
   });
 
   @override
@@ -946,101 +1050,163 @@ class _FolderRow extends StatelessWidget {
 
     return CustomPaint(
       painter: _TreeLinePainter(depth: depth, hasChildren: hasChildren, isLastChild: false),
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: depth == 0 ? 6 : 4, // Compact vertical padding for tight rows
-          ),
-          child: Row(
-            children: [
-              SizedBox(width: indent),
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 6,
+          right: 2,
+          top: depth == 0 ? 2 : 1,
+          bottom: depth == 0 ? 2 : 1,
+        ),
+        child: Row(
+          children: [
+            SizedBox(width: indent),
 
-              // Expand/collapse chevron (only if children exist)
-              SizedBox(
-                width: 28,
-                child: hasChildren
-                    ? Icon(isExpanded ? Icons.expand_more : Icons.chevron_right)
-                    : const SizedBox.shrink(),
-              ),
-
-            // Progress ring with percent text inside
-            _ProgressRing(
-              value: progress,
-              size: depth == 0 ? 40 : 34, // Larger progress ring for root folders
-            ),
-
-            const SizedBox(width: 10),
-
-            // Folder name + time (no overflow)
+            // Folder content with exact bounds for tap feedback
             Expanded(
-          child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                      fontSize: depth == 0 ? 18 : 15, // Larger font for root folders
-                      fontWeight: FontWeight.w600,
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(18),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onTap,
+                  onLongPress: onLongPress,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Opacity(
+                    opacity: contentOpacity,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left: 14,
+                        right: 4,
+                        top: depth == 0 ? 6 : 4,
+                        bottom: depth == 0 ? 6 : 4,
+                      ),
+                      child: Row(
+                        children: [
+                        // Expand/collapse chevron (only if children exist)
+                        SizedBox(
+                          width: 20, // Further reduced from 24 to 20
+                          child: hasChildren
+                              ? Icon(isExpanded ? Icons.expand_more : Icons.chevron_right)
+                              : const SizedBox.shrink(),
+                        ),
+
+                        // Progress ring with percent text inside
+                        _ProgressRing(
+                          value: progress,
+                          size: depth == 0 ? 32 : 26, // Further reduced from 36/30
+                        ),
+
+                        const SizedBox(width: 6), // Further reduced from 8
+
+                        // Folder name + time (takes remaining space)
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                maxLines: 2, // Allow 2 lines for better readability
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: depth == 0 ? 17 : 14, // Slightly reduced
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _formatSeconds(subtreeSeconds),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(width: 4), // Further reduced from 6
+
+                        // Fixed-width trailing actions container
+                        SizedBox(
+                          width: 88, // Increased from 80 to fix overflow
+                          child: Row(
+                            mainAxisSize: MainAxisSize.max,
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              // Done circular checkbox (only for leaf nodes)
+                              if (!hasChildren)
+                                SizedBox(
+                                  width: 20, // Reduced from 24
+                                  height: 20,
+                                  child: InkWell(
+                                    onTap: onToggleDone,
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        border: Theme.of(context).brightness == Brightness.dark
+                                            ? Border.all(width: 1.5, color: Colors.white) // Reduced border
+                                            : Border.all(width: 1.5),
+                                      ),
+                                      child: isDone
+                                          ? Icon(
+                                              Icons.check,
+                                              size: 12, // Reduced from 14
+                                              color: Theme.of(context).brightness == Brightness.dark
+                                                  ? Colors.grey.shade200
+                                                  : null,
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                )
+                              else
+                                const SizedBox(width: 20, height: 20), // Reduced from 24
+
+                              const SizedBox(width: 2), // Further reduced from 4
+
+                              // Timer button
+                              SizedBox(
+                                width: 20, // Reduced from 24
+                                height: 20,
+                                child: IconButton(
+                                  tooltip: 'Go to timer',
+                                  onPressed: onTimer,
+                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints.tightFor(width: 20, height: 20), // Reduced
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+
+                              const SizedBox(width: 2), // Further reduced from 4
+
+                              // To-do button
+                              SizedBox(
+                                width: 20, // Reduced from 24
+                                height: 20,
+                                child: IconButton(
+                                  tooltip: 'To-do list',
+                                  onPressed: onTodo,
+                                  icon: const Icon(Icons.checklist),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints.tightFor(width: 20, height: 20), // Reduced
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _formatSeconds(subtreeSeconds),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
+                ),
               ),
             ),
-
-            const SizedBox(width: 8),
-
-            // Done circular checkbox (only for leaf nodes)
-            if (!hasChildren)
-              InkWell(
-                onTap: onToggleDone,
-                borderRadius: BorderRadius.circular(24),
-                child: Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Theme.of(context).brightness == Brightness.dark
-                        ? Border.all(width: 2, color: Colors.white)
-                        : Border.all(width: 2), // Use default color in light mode
-                  ),
-                  child: isDone
-                      ? Icon(
-                          Icons.check,
-                          size: 18,
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? Colors.grey.shade200
-                              : null, // Use default theme color in light mode
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              )
-            else
-              const SizedBox(width: 28, height: 28), // Placeholder to maintain layout
-
-            const SizedBox(width: 10),
-
-            // Timer button (go to timers tab / screen)
-            IconButton(
-              tooltip: 'Go to timer',
-              onPressed: onTimer,
-              icon: const Icon(Icons.play_arrow_rounded),
-              ),
-            ],
-          ),
+            ),
+          ],
+        ),
       ),
-    ));
+    );
   }
 }
 
@@ -1060,18 +1226,19 @@ class _TreeLinePainter extends CustomPainter {
     if (depth == 0) return; // Root nodes have no lines
 
     final paint = Paint()
-      ..color = Colors.grey.withOpacity(0.6)
+      ..color = Colors.grey.withValues(alpha: 0.6)
       ..strokeWidth = 2.0
       ..style = PaintingStyle.stroke;
 
     // Draw vertical lines for all ancestor levels (showing hierarchical lineage)
+    // Draw strictly within this row's bounds to avoid overlapping neighboring rows.
     for (int level = 1; level <= depth; level++) {
-      final lineX = level * 12.0 + 14.0;
+      final lineX = level * 12.0 + 10.0;
 
-      // Draw continuous vertical line spanning the row and bridging dividers
+      // Draw vertical line constrained to this row's box
       canvas.drawLine(
-        Offset(lineX, -1),                   // Start above row to bridge divider
-        Offset(lineX, size.height + 1),       // End below row to bridge divider
+        Offset(lineX, 0),                   // Start at top of this row
+        Offset(lineX, size.height),          // End at bottom of this row
         paint,
       );
     }
@@ -1104,10 +1271,11 @@ class _ProgressRing extends StatelessWidget {
           CircularProgressIndicator(
             value: value.isNaN ? 0 : value.clamp(0, 1),
             strokeWidth: 3,
+            backgroundColor: Theme.of(context).brightness == Brightness.dark
+                ? Colors.grey.shade700
+                : Colors.grey.shade300,
             valueColor: AlwaysStoppedAnimation<Color>(
-              Theme.of(context).brightness == Brightness.dark
-                  ? Colors.grey.shade800
-                  : Theme.of(context).colorScheme.primary,
+              Theme.of(context).colorScheme.primary,
             ),
           ),
           Text(

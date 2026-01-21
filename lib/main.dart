@@ -11,10 +11,10 @@ import 'folders_screen.dart';
 import 'calendar_screen.dart';
 import 'insight_screen.dart';
 import 'more_screen.dart';
+import 'custom_timer_screen.dart';
 import 'timer_manager.dart';
 import 'theme_provider.dart';
 import 'package:study_tracker/sound/sfx.dart';
-import 'data/app_db.dart';
 
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
     FlutterLocalNotificationsPlugin();
@@ -149,7 +149,20 @@ class _RootScaffoldState extends State<RootScaffold> {
               }
               return _FloatingTimerWidget(
                 session: timerManager.currentSession!,
-                onFinish: () => _showFinishDialog(context, timerManager),
+                onFinish: () => timerManager.completeSession(),
+                onTap: () {
+                  // Navigate to the timer view for the currently active session.
+                  final s = timerManager.currentSession;
+                  if (s == null) return;
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CustomTimerScreen(
+                        folderName: s.folderName,
+                        folderId: s.folderId,
+                      ),
+                    ),
+                  );
+                },
               );
             },
           ),
@@ -232,17 +245,16 @@ class _RootScaffoldState extends State<RootScaffold> {
   void _completeSession(BuildContext context, TimerManager timerManager) {
     final session = timerManager.currentSession;
     if (session == null) return;
-
-    // Save session to database
-    _saveSessionToDatabase(session);
-
-    timerManager.clearSession();
+    // Record the elapsed time but keep the timer running as requested.
+    // This will add the elapsed chunk to the folder and continue counting
+    // from the remaining time.
+    timerManager.checkpointSession();
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Session completed! You studied for ${session.formatTime(session.elapsedSeconds)}',
+            'Session recorded; timer continues. You studied for ${session.formatTime(session.elapsedSeconds)}',
           ),
           duration: const Duration(seconds: 2),
         ),
@@ -252,11 +264,13 @@ class _RootScaffoldState extends State<RootScaffold> {
 
   void _saveSessionToDatabase(TimerSession session) async {
     try {
-      await appDb.addSession(
-        folderId: session.folderId,
-        startAt: session.startTime,
-        endAt: session.startTime.add(Duration(seconds: session.elapsedSeconds)),
-      );
+      // TODO: Convert string folderId to int for database storage
+      // For now, we skip database storage since folder times are updated via callback
+      // await appDb.addSession(
+      //   folderId: int.tryParse(session.folderId) ?? 0,
+      //   startAt: session.startTime,
+      //   endAt: session.startTime.add(Duration(seconds: session.elapsedSeconds)),
+      // );
     } catch (e) {
       // ignore: avoid_print
       print('Failed to save session: $e');
@@ -276,11 +290,13 @@ class CalendarPlaceholder extends StatelessWidget {
 // Floating timer widget - appears near bottom without blocking nav bar
 class _FloatingTimerWidget extends StatefulWidget {
   final TimerSession session;
-  final VoidCallback onFinish;
+  final Future<void> Function() onFinish;
+  final VoidCallback onTap;
 
   const _FloatingTimerWidget({
     required this.session,
     required this.onFinish,
+    required this.onTap,
   });
 
   @override
@@ -334,30 +350,34 @@ class _FloatingTimerWidgetState extends State<_FloatingTimerWidget>
               children: [
                 // Timer display
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.session.folderName,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onTap,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.session.folderName,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        widget.session.formatTime(widget.session.remainingSeconds),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 20,
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.session.formatTime(widget.session.remainingSeconds),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 20,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -374,13 +394,16 @@ class _FloatingTimerWidgetState extends State<_FloatingTimerWidget>
                   IconButton(
                     icon: const Icon(Icons.play_arrow, color: Colors.white),
                     onPressed: () {
-                      context.read<TimerManager>().resumeSession();
+                      context.read<TimerManager>().startSessionForFolder(widget.session.folderId);
                       _updateStream.add(null);
                     },
                   ),
                 IconButton(
                   icon: const Icon(Icons.check_circle, color: Colors.white),
-                  onPressed: widget.onFinish,
+                  onPressed: () async {
+                    await widget.onFinish();
+                    _updateStream.add(null);
+                  },
                   tooltip: 'Finish session',
                 ),
               ],

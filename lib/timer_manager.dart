@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'foreground_task.dart';
 
 class TimerSession {
-  final int folderId;
+  final String folderId;
   final String folderName;
   int totalSeconds;
   final DateTime startTime;
@@ -68,11 +68,14 @@ class TimerSession {
 }
 
 class TimerManager extends ChangeNotifier {
-  final Map<int, TimerSession> _folderSessions = {};
+  final Map<String, TimerSession> _folderSessions = {};
   TimerSession? _currentActiveSession;
   bool _showConfirmation = true;
   DateTime? _timerStartTime;
   int _lastElapsedSeconds = 0;
+  
+  // Callback to notify when folder time should be updated
+  void Function(String folderId, int seconds)? onFolderTimeUpdate;
 
   TimerSession? get currentSession => _currentActiveSession;
   bool get showConfirmation => _showConfirmation;
@@ -89,10 +92,10 @@ class TimerManager extends ChangeNotifier {
   }
 
   // Get session for a specific folder
-  TimerSession? getSessionForFolder(int folderId) => _folderSessions[folderId];
+  TimerSession? getSessionForFolder(String folderId) => _folderSessions[folderId];
 
   void startNewSession({
-    required int folderId,
+    required String folderId,
     required String folderName,
     required int minutes,
   }) {
@@ -140,12 +143,16 @@ class TimerManager extends ChangeNotifier {
   }
 
   void pauseSession() {
-    _currentActiveSession?.pause();
+    final session = _currentActiveSession;
+    if (session == null) return;
+
+    session.pause();
     _stopForegroundTask();
     _stopTimerNotification();
-    _currentActiveSession = null;
+
+    // Keep session active and preserve elapsed time.
     _timerStartTime = null;
-    _lastElapsedSeconds = 0;
+    _lastElapsedSeconds = session.elapsedSeconds;
     notifyListeners();
   }
 
@@ -180,14 +187,20 @@ class TimerManager extends ChangeNotifier {
   }
 
   void resetSession() {
-    _currentActiveSession?.reset();
-    _currentActiveSession = null;
+    final session = _currentActiveSession;
+    if (session == null) return;
+
+    // Reset is local: stop if running and set elapsed back to 0,
+    // but keep the session active (do not finalize or save).
+    session.reset();
+    _stopForegroundTask();
+    _stopTimerNotification();
     _timerStartTime = null;
     _lastElapsedSeconds = 0;
     notifyListeners();
   }
 
-  void updateSessionDuration(int folderId, int newMinutes) {
+  void updateSessionDuration(String folderId, int newMinutes) {
     final session = _folderSessions[folderId];
     if (session != null) {
       final newTotalSeconds = newMinutes * 60;
@@ -206,16 +219,18 @@ class TimerManager extends ChangeNotifier {
   }
 
   // Start session for a specific folder
-  void startSessionForFolder(int folderId) {
+  void startSessionForFolder(String folderId) {
     final session = _folderSessions[folderId];
     if (session != null && !session.isRunning) {
       // Stop any currently running timer
       _currentActiveSession?.pause();
       _currentActiveSession = session;
 
-      // Record the actual start time
-      _timerStartTime = DateTime.now();
-      _lastElapsedSeconds = 0;
+      // Record the actual start time while preserving any already elapsed time.
+      // This allows pause/resume without losing elapsed progress.
+      final alreadyElapsed = session.elapsedSeconds;
+      _timerStartTime = DateTime.now().subtract(Duration(seconds: alreadyElapsed));
+      _lastElapsedSeconds = alreadyElapsed;
 
       // Start foreground task for notifications
       _startForegroundTask(session);
@@ -308,23 +323,78 @@ class TimerManager extends ChangeNotifier {
   }
 
   void _onTimerComplete() {
-    _currentActiveSession?.pause();
-    _currentActiveSession = null;
-    notifyListeners();
+    final session = _currentActiveSession;
+    if (session == null) return;
+
+    // This path is used when the countdown reaches 0.
+    completeSessionForFolder(session.folderId);
   }
 
   Future<void> completeSession() async {
-    if (_currentActiveSession != null) {
-      final folderId = _currentActiveSession!.folderId;
-      _currentActiveSession!.dispose();
-      _folderSessions.remove(folderId);
+    final session = _currentActiveSession;
+    if (session == null) {
+      notifyListeners();
+      return;
+    }
+
+    await completeSessionForFolder(session.folderId);
+  }
+
+  Future<void> completeSessionForFolder(String folderId) async {
+    final session = _folderSessions[folderId];
+    if (session == null) {
+      notifyListeners();
+      return;
+    }
+
+    final elapsedSeconds = session.elapsedSeconds;
+    if (elapsedSeconds > 0) {
+      _addElapsedTimeToFolder(folderId, elapsedSeconds);
+    }
+
+    // If this is the currently active session, stop any foreground/notification.
+    final wasActive = _currentActiveSession?.folderId == folderId;
+    if (wasActive) {
+      session.pause();
       _currentActiveSession = null;
       _timerStartTime = null;
       _lastElapsedSeconds = 0;
       await _stopForegroundTask();
       _stopTimerNotification();
     }
+
+    session.dispose();
+    _folderSessions.remove(folderId);
     notifyListeners();
+  }
+
+  /// Record elapsed time for the current active session but keep the timer
+  /// running. This writes the elapsed chunk to the folder (via callback),
+  /// then reduces the session's `totalSeconds` to the remaining seconds
+  /// and resets internal elapsed tracking so counting continues from now.
+  void checkpointSession() {
+    if (_currentActiveSession == null) return;
+    final session = _currentActiveSession!;
+    final elapsedSeconds = session.elapsedSeconds;
+    if (elapsedSeconds > 0) {
+      _addElapsedTimeToFolder(session.folderId, elapsedSeconds);
+    }
+
+    // Make remaining time the new total so future elapsed doesn't double-count
+    session.totalSeconds = session.remainingSeconds;
+
+    // Reset internal timers so resumeSession uses fresh start time
+    _timerStartTime = DateTime.now();
+    _lastElapsedSeconds = 0;
+
+    // Update notification/state
+    _updateTimerNotification(session).catchError((_) {});
+    notifyListeners();
+  }
+
+  void _addElapsedTimeToFolder(String folderId, int seconds) {
+    // Use callback to notify folder controller about time update
+    onFolderTimeUpdate?.call(folderId, seconds);
   }
 
   void clearSession() {

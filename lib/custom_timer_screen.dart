@@ -9,7 +9,7 @@ import 'package:study_tracker/sound/sfx.dart';
 
 class CustomTimerScreen extends StatefulWidget {
   final String folderName;
-  final int folderId;
+  final String folderId;
 
   const CustomTimerScreen({
     super.key,
@@ -79,6 +79,20 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
     _audioPlayer.dispose();
     _startAnimationController.dispose();
     super.dispose();
+  }
+
+  String _formatDuration(Duration duration) {
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    final seconds = duration.inSeconds.remainder(60);
+    
+    if (hours > 0) {
+      return '${hours}h ${minutes}m ${seconds}s';
+    } else if (minutes > 0) {
+      return '${minutes}m ${seconds}s';
+    } else {
+      return '${seconds}s';
+    }
   }
 
   Future<void> _startTimerWithAnimation(TimerManager timerManager) async {
@@ -249,14 +263,11 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                          if (!session.isRunning)
-                            _buildPlayButton(context, session, timerManager)
-                            else
-                              _buildPauseButton(context),
+                            _buildPlayPauseButton(context, session, timerManager),
                             const SizedBox(width: 20),
-                            _buildResetButton(context, timerManager),
+                            _buildResetButton(context, session, timerManager),
                             const SizedBox(width: 20),
-                            _buildStopButton(context, timerManager),
+                            _buildEndSessionButton(context, session, timerManager),
                           ],
                         ),
                       ],
@@ -441,19 +452,13 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: isDarkMode
-      // ✅ Update folder duration when session ends
-      final folder = tree.getById(widget.folderId);
-      if (folder != null) {
-        folder.duration += durationPassed;
-        tree.save();
-      }
-                      ? Colors.grey[800]!.withValues(alpha: 0.7)
-                      : Colors.white.withValues(alpha: 0.7),
+                      ? Colors.grey[800]!.withOpacity(0.7)
+                      : Colors.white.withOpacity(0.7),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: isDarkMode
-                        ? Colors.grey[600]!.withValues(alpha: 0.5)
-                        : Colors.blue[100]!.withValues(alpha: 0.5),
+                        ? Colors.grey[600]!.withOpacity(0.5)
+                        : Colors.blue[100]!.withOpacity(0.5),
                     width: 1,
                   ),
                 ),
@@ -721,7 +726,7 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
     _saveUserQuickDurations();
   }
 
-  Widget _buildPlayButton(BuildContext context, TimerSession session, TimerManager timerManager) {
+  Widget _buildPlayPauseButton(BuildContext context, TimerSession session, TimerManager timerManager) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: 70,
@@ -729,32 +734,37 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: isDarkMode
-              ? [Colors.teal[300]!, Colors.teal[500]!]
-              : [Colors.green[500]!, Colors.green[700]!],
+              ? (session.isRunning ? [Colors.amber[300]!, Colors.amber[500]!] : [Colors.teal[300]!, Colors.teal[500]!])
+              : (session.isRunning ? [Colors.orange[500]!, Colors.orange[700]!] : [Colors.green[500]!, Colors.green[700]!]),
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: (isDarkMode ? Colors.teal : Colors.green).withValues(alpha: 0.4),
+            color: (isDarkMode
+                    ? (session.isRunning ? Colors.amber : Colors.teal)
+                    : (session.isRunning ? Colors.orange : Colors.green))
+                .withValues(alpha: 0.4),
             blurRadius: 12,
             offset: const Offset(0, 6),
           ),
         ],
       ),
       child: FloatingActionButton(
-        heroTag: 'start',
-        onPressed: session.remainingSeconds > 0
-            ? () {
-                SoundManager().playButtonClick();
-                _startTimerWithAnimation(timerManager);
-              }
-            : null,
+        heroTag: 'play_pause',
+        onPressed: () {
+          SoundManager().playButtonClick();
+          if (session.isRunning) {
+            timerManager.pauseSession();
+          } else {
+            _startTimerWithAnimation(timerManager);
+          }
+        },
         backgroundColor: Colors.transparent,
         elevation: 0,
         child: Icon(
-          Icons.play_arrow,
+          session.isRunning ? Icons.pause : Icons.play_arrow,
           size: 32,
           color: Colors.white,
         ),
@@ -762,48 +772,7 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
     );
   }
 
-  Widget _buildPauseButton(BuildContext context) {
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: 70,
-      height: 70,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDarkMode
-              ? [Colors.amber[300]!, Colors.amber[500]!]
-              : [Colors.orange[500]!, Colors.orange[700]!],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: (isDarkMode ? Colors.amber : Colors.orange).withValues(alpha: 0.4),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Consumer<TimerManager>(
-        builder: (context, timerManager, child) => FloatingActionButton(
-          heroTag: 'pause',
-          onPressed: () {
-            SoundManager().playButtonClick();
-            timerManager.pauseSession();
-          },
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          child: Icon(
-            Icons.pause,
-            size: 32,
-            color: Colors.white,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildResetButton(BuildContext context, TimerManager timerManager) {
+  Widget _buildResetButton(BuildContext context, TimerSession session, TimerManager timerManager) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: 60,
@@ -827,10 +796,12 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
       ),
       child: FloatingActionButton(
         heroTag: 'reset',
-        onPressed: () {
-          SoundManager().playButtonClick();
-          timerManager.resetSession();
-        },
+        onPressed: session.elapsedSeconds > 0
+            ? () {
+                SoundManager().playButtonClick();
+                timerManager.resetSession();
+              }
+            : null,
         backgroundColor: Colors.transparent,
         elevation: 0,
         child: Icon(
@@ -842,7 +813,7 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
     );
   }
 
-  Widget _buildStopButton(BuildContext context, TimerManager timerManager) {
+  Widget _buildEndSessionButton(BuildContext context, TimerSession session, TimerManager timerManager) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: 60,
@@ -866,17 +837,47 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
       ),
       child: FloatingActionButton(
         heroTag: 'end',
-        onPressed: () async {
-          SoundManager().playButtonClick();
-          await timerManager.completeSession();
-          if (mounted) {
-            Navigator.of(context).pop();
-          }
-        },
+        onPressed: session.elapsedSeconds > 0
+            ? () async {
+                SoundManager().playButtonClick();
+
+                final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('End session?'),
+                        content: const Text('This will finalize and save your studied time.'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.of(ctx).pop(false),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.of(ctx).pop(true),
+                            child: const Text('End'),
+                          ),
+                        ],
+                      ),
+                    ) ??
+                    false;
+
+                if (!confirmed) return;
+
+                final minutes = (session.totalSeconds / 60).ceil();
+                await timerManager.completeSession();
+
+                // Create a fresh paused session so this screen does not end up
+                // with a null session and "reload".
+                timerManager.startNewSession(
+                  folderId: widget.folderId,
+                  folderName: widget.folderName,
+                  minutes: minutes,
+                );
+              }
+            : null,
         backgroundColor: Colors.transparent,
         elevation: 0,
         child: Icon(
-          Icons.check_circle,
+          Icons.check,
           size: 26,
           color: Colors.white,
         ),
@@ -940,6 +941,24 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
                       ),
                     ),
                     const Spacer(),
+                    // Done button - returns elapsed time to folders screen
+                    IconButton(
+                      onPressed: () {
+                        final timerManager = context.read<TimerManager>();
+                        final session = timerManager.currentSession;
+                        if (session != null) {
+                          final elapsedSeconds = session.elapsedSeconds;
+                          // Complete the session to record time
+                          timerManager.completeSession();
+                          Navigator.of(context).pop(elapsedSeconds);
+                        }
+                      },
+                      icon: const Icon(
+                        Icons.check,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
                     IconButton(
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(
@@ -1218,7 +1237,7 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
 
 
 
-  Widget _buildInlineTimePicker(BuildContext context, TimerManager timerManager, int totalMinutes, bool isFinished, bool isRunning, int remainingSeconds, int folderId, Brightness brightness) {
+  Widget _buildInlineTimePicker(BuildContext context, TimerManager timerManager, int totalMinutes, bool isFinished, bool isRunning, int remainingSeconds, String folderId, Brightness brightness) {
     final hours = totalMinutes ~/ 60;
     final minutes = totalMinutes % 60;
 
