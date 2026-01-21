@@ -596,7 +596,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
       context,
       title: 'Create Folder',
       hint: 'Folder name',
-      initial: '',
+              initialValue: folder.name,
       action: 'Create',
     );
     if (name == null) return;
