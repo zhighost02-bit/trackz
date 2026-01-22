@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'custom_timer_screen.dart';
 import 'timer_manager.dart';
 import 'todo_list_screen.dart';
+import 'achievements_store.dart';
 
 /// ------------------------------
 /// DATA MODEL
@@ -40,6 +41,16 @@ class FolderTreeController extends ChangeNotifier {
 
   /// Root nodes have parentId == null
   List<FolderNode> get roots => _childrenOf(null);
+
+  int get totalFolderCount => _nodes.length;
+
+  int get completedFolderCount => _nodes.values.where((n) => n.isDone).length;
+
+  int get overallCompletionPercent {
+    final total = totalFolderCount;
+    if (total == 0) return 0;
+    return ((completedFolderCount / total) * 100).round();
+  }
 
   FolderNode? getById(String id) => _nodes[id];
 
@@ -414,6 +425,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
       final timerManager = context.read<TimerManager>();
       timerManager.onFolderTimeUpdate = (folderId, seconds) {
         if (seconds > 0) {
+          AchievementsStore.instance.addStudiedSeconds(seconds);
           tree.addStudySeconds(folderId, seconds);
         }
       };
@@ -486,6 +498,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
             
             // Calculate total study time across all folders
             final totalSeconds = roots.fold(0, (sum, root) => sum + tree.subtreeStudySeconds(root.id));
+            final completionPercent = tree.overallCompletionPercent;
 
             if (roots.isEmpty) {
               return Center(
@@ -534,6 +547,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
                           child: _SummaryCard(
                             icon: Icons.timer_outlined,
                             title: 'Total',
+                            titleSuffix: '• $completionPercent%',
                             value: _formatSeconds(totalSeconds),
                           ),
                         ),
@@ -542,8 +556,9 @@ class _FoldersScreenState extends State<FoldersScreen> {
                           flex: 1,
                           child: _SummaryCard(
                             icon: Icons.emoji_events_outlined,
-                            title: 'Awards',
-                            value: 'View',
+                            title: '',
+                            value: '',
+                            iconOnly: true,
                             onTap: widget.onGoToAchievements,
                           ),
                         ),
@@ -568,18 +583,23 @@ class _FoldersScreenState extends State<FoldersScreen> {
       itemCount: roots.length,
       itemBuilder: (context, index) {
         final root = roots[index];
-        return _buildRootFolderCard(context, root);
+        return _buildRootFolderCard(context, root, index);
       },
     );
   }
 
-  Widget _buildRootFolderCard(BuildContext context, FolderNode root) {
+  Widget _buildRootFolderCard(BuildContext context, FolderNode root, int rootIndex) {
     final subtreeRows = tree.visibleRows()
         .where((row) => _isInSubtree(row.nodeId, root.id))
         .toList();
 
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 3, horizontal: 8),
+      margin: EdgeInsets.only(
+        left: 8,
+        right: 8,
+        top: rootIndex == 0 ? 3 : 1,
+        bottom: 1,
+      ),
       child: Card(
         elevation: 2,
         shadowColor: Theme.of(context).shadowColor.withValues(alpha: 0.1),
@@ -690,6 +710,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
     }
 
     if (seconds > 0) {
+      AchievementsStore.instance.addStudiedSeconds(seconds);
       tree.addStudySeconds(folderId, seconds);
 
       // Optional: persist to DB (only if your AppDb supports it).
@@ -962,13 +983,17 @@ class _FoldersScreenState extends State<FoldersScreen> {
 class _SummaryCard extends StatelessWidget {
   final IconData icon;
   final String title;
+  final String? titleSuffix;
   final String value;
+  final bool iconOnly;
   final VoidCallback? onTap;
 
   const _SummaryCard({
     required this.icon,
     required this.title,
+    this.titleSuffix,
     required this.value,
+    this.iconOnly = false,
     this.onTap,
   });
 
@@ -996,63 +1021,88 @@ class _SummaryCard extends StatelessWidget {
       ),
     );
 
+    final iconContainer = Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        gradient: LinearGradient(
+          colors: [
+            Theme.of(context).colorScheme.primary,
+            Theme.of(context).colorScheme.primary.withValues(alpha: 0.8),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Icon(
+        icon,
+        color: Colors.white,
+        size: 28,
+      ),
+    );
+
     final contents = Padding(
       padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              gradient: LinearGradient(
-                colors: [
-                  Theme.of(context).colorScheme.primary,
-                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.8),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: Icon(
-              icon,
-              color: Colors.white,
-              size: 28,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+      child: iconOnly
+          ? Center(child: iconContainer)
+          : Row(
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Colors.grey.shade300
-                        : Colors.grey.shade600,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Colors.white
-                        : Colors.black87,
+                iconContainer,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.grey.shade300
+                                    : Colors.grey.shade600,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          if (titleSuffix != null) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              titleSuffix!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.grey.shade400
+                                    : Colors.grey.shade500,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.white
+                              : Colors.black87,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ),
-        ],
-      ),
     );
 
     if (onTap == null) {
