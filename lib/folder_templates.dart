@@ -344,5 +344,475 @@ class FolderTemplates {
     ],
   );
 
-  static const List<FolderTemplate> all = <FolderTemplate>[medicalStudent];
+  static const FolderTemplate computerScience = FolderTemplate(
+    id: 'computer_science',
+    title: 'Computer Science',
+    description: 'Comprehensive structure for core CS, algorithms, systems, web/mobile, databases, AI/ML, and interview prep.',
+    roots: <FolderTemplateNode>[
+      FolderTemplateNode(
+        'Computer Science',
+        children: <FolderTemplateNode>[
+          FolderTemplateNode(
+            'Foundations',
+            children: <FolderTemplateNode>[
+              FolderTemplateNode(
+                'Discrete Math',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Logic & Proofs'),
+                  FolderTemplateNode('Sets, Relations, Functions'),
+                  FolderTemplateNode('Graph Theory'),
+                  FolderTemplateNode('Combinatorics'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Programming Fundamentals',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Variables & Control Flow'),
+                  FolderTemplateNode('Functions'),
+                  FolderTemplateNode('OOP'),
+                  FolderTemplateNode('Recursion'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Complexity Basics',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Big-O'),
+                  FolderTemplateNode('Time vs Space'),
+                ],
+              ),
+            ],
+          ),
+          FolderTemplateNode(
+            'Data Structures',
+            children: <FolderTemplateNode>[
+              FolderTemplateNode(
+                'Arrays & Strings',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Array Operations'),
+                  FolderTemplateNode('String Manipulation'),
+                  FolderTemplateNode('Multi-dimensional Arrays'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Linked Lists',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Singly Linked'),
+                  FolderTemplateNode('Doubly Linked'),
+                  FolderTemplateNode('Circular Linked'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Stacks & Queues',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Stack Applications'),
+                  FolderTemplateNode('Queue Implementations'),
+                  FolderTemplateNode('Deque'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Hash Tables',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Hash Functions'),
+                  FolderTemplateNode('Collision Resolution'),
+                  FolderTemplateNode('Applications'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Trees',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Binary Trees'),
+                  FolderTemplateNode('BST'),
+                  FolderTemplateNode('Heaps'),
+                  FolderTemplateNode('Tries'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Graphs',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Graph Representations'),
+                  FolderTemplateNode('BFS / DFS'),
+                  FolderTemplateNode('Shortest Path'),
+                  FolderTemplateNode('MST'),
+                ],
+              ),
+            ],
+          ),
+          FolderTemplateNode(
+            'Algorithms',
+            children: <FolderTemplateNode>[
+              FolderTemplateNode(
+                'Sorting & Searching',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Quick Sort'),
+                  FolderTemplateNode('Merge Sort'),
+                  FolderTemplateNode('Binary Search'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Two Pointers & Sliding Window',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Two Pointers'),
+                  FolderTemplateNode('Sliding Window'),
+                  FolderTemplateNode('Pattern Matching'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Greedy',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Greedy Strategies'),
+                  FolderTemplateNode('Activity Selection'),
+                  FolderTemplateNode('Huffman Coding'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Divide & Conquer',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Binary Search'),
+                  FolderTemplateNode('Merge Sort'),
+                  FolderTemplateNode('Quick Sort'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Dynamic Programming',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Knapsack'),
+                  FolderTemplateNode('LIS'),
+                  FolderTemplateNode('DP on Trees'),
+                  FolderTemplateNode('State Compression'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Graph Algorithms',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Dijkstra'),
+                  FolderTemplateNode('Bellman-Ford'),
+                  FolderTemplateNode('Topological Sort'),
+                  FolderTemplateNode('Floyd-Warshall'),
+                ],
+              ),
+              FolderTemplateNode(
+                'String Algorithms',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('KMP'),
+                  FolderTemplateNode('Rabin-Karp'),
+                  FolderTemplateNode('Trie Applications'),
+                ],
+              ),
+            ],
+          ),
+          FolderTemplateNode(
+            'Systems',
+            children: <FolderTemplateNode>[
+              FolderTemplateNode(
+                'Operating Systems',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Processes & Threads'),
+                  FolderTemplateNode('Scheduling'),
+                  FolderTemplateNode('Memory (Paging)'),
+                  FolderTemplateNode('Synchronization'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Computer Networks',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('TCP/IP'),
+                  FolderTemplateNode('HTTP/HTTPS'),
+                  FolderTemplateNode('DNS'),
+                  FolderTemplateNode('Routing'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Databases',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode(
+                    'SQL Basics',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('SELECT Queries'),
+                      FolderTemplateNode('Joins'),
+                      FolderTemplateNode('Subqueries'),
+                    ],
+                  ),
+                  FolderTemplateNode(
+                    'Indexes',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('B-Tree Indexes'),
+                      FolderTemplateNode('Hash Indexes'),
+                      FolderTemplateNode('Index Optimization'),
+                    ],
+                  ),
+                  FolderTemplateNode(
+                    'Transactions (ACID)',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('Transaction Properties'),
+                      FolderTemplateNode('Isolation Levels'),
+                      FolderTemplateNode('Deadlocks'),
+                    ],
+                  ),
+                  FolderTemplateNode(
+                    'Normalization',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('1NF, 2NF, 3NF'),
+                      FolderTemplateNode('BCNF'),
+                      FolderTemplateNode('Denormalization'),
+                    ],
+                  ),
+                ],
+              ),
+              FolderTemplateNode(
+                'Distributed Systems (Basics)',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Consistency'),
+                  FolderTemplateNode('Replication'),
+                  FolderTemplateNode('Caching'),
+                  FolderTemplateNode('Load Balancing'),
+                ],
+              ),
+            ],
+          ),
+          FolderTemplateNode(
+            'Software Engineering',
+            children: <FolderTemplateNode>[
+              FolderTemplateNode(
+                'Git & Version Control',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Basic Git Commands'),
+                  FolderTemplateNode('Branching & Merging'),
+                  FolderTemplateNode('Remote Repositories'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Testing',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode(
+                    'Unit Tests',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('Test Cases'),
+                      FolderTemplateNode('Mocking'),
+                      FolderTemplateNode('TDD'),
+                    ],
+                  ),
+                  FolderTemplateNode(
+                    'Integration Tests',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('API Testing'),
+                      FolderTemplateNode('Database Testing'),
+                      FolderTemplateNode('End-to-End Testing'),
+                    ],
+                  ),
+                ],
+              ),
+              FolderTemplateNode(
+                'Design Patterns',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Singleton'),
+                  FolderTemplateNode('Factory'),
+                  FolderTemplateNode('Observer'),
+                  FolderTemplateNode('Strategy'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Clean Code',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Code Organization'),
+                  FolderTemplateNode('Naming Conventions'),
+                  FolderTemplateNode('Refactoring'),
+                ],
+              ),
+              FolderTemplateNode(
+                'System Design Basics',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Scalability'),
+                  FolderTemplateNode('Load Balancing'),
+                  FolderTemplateNode('Database Choices'),
+                  FolderTemplateNode('Caching Strategies'),
+                ],
+              ),
+            ],
+          ),
+          FolderTemplateNode(
+            'Web Development',
+            children: <FolderTemplateNode>[
+              FolderTemplateNode(
+                'Frontend',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode(
+                    'HTML/CSS',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('Semantic HTML'),
+                      FolderTemplateNode('CSS Layouts'),
+                      FolderTemplateNode('Responsive Design'),
+                    ],
+                  ),
+                  FolderTemplateNode(
+                    'JavaScript',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('ES6+ Features'),
+                      FolderTemplateNode('Async Programming'),
+                      FolderTemplateNode('DOM Manipulation'),
+                    ],
+                  ),
+                  FolderTemplateNode(
+                    'React Basics',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('Components'),
+                      FolderTemplateNode('State Management'),
+                      FolderTemplateNode('Hooks'),
+                    ],
+                  ),
+                ],
+              ),
+              FolderTemplateNode(
+                'Backend',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode(
+                    'REST APIs',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('HTTP Methods'),
+                      FolderTemplateNode('API Design'),
+                      FolderTemplateNode('Authentication'),
+                    ],
+                  ),
+                  FolderTemplateNode(
+                    'Authentication',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('JWT'),
+                      FolderTemplateNode('OAuth'),
+                      FolderTemplateNode('Session Management'),
+                    ],
+                  ),
+                  FolderTemplateNode(
+                    'Middleware',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('Request Processing'),
+                      FolderTemplateNode('Error Handling'),
+                      FolderTemplateNode('Logging'),
+                    ],
+                  ),
+                ],
+              ),
+              FolderTemplateNode(
+                'Deployment',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode(
+                    'Docker Basics',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('Containers'),
+                      FolderTemplateNode('Dockerfile'),
+                      FolderTemplateNode('Docker Compose'),
+                    ],
+                  ),
+                  FolderTemplateNode(
+                    'CI/CD',
+                    children: <FolderTemplateNode>[
+                      FolderTemplateNode('Continuous Integration'),
+                      FolderTemplateNode('Continuous Deployment'),
+                      FolderTemplateNode('Pipeline Setup'),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          FolderTemplateNode(
+            'Mobile Development',
+            children: <FolderTemplateNode>[
+              FolderTemplateNode(
+                'Flutter',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Widgets'),
+                  FolderTemplateNode('State Management'),
+                  FolderTemplateNode('Navigation'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Android Basics',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Activities & Fragments'),
+                  FolderTemplateNode('RecyclerView'),
+                  FolderTemplateNode('Intents'),
+                ],
+              ),
+              FolderTemplateNode(
+                'iOS Basics',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('ViewControllers'),
+                  FolderTemplateNode('Auto Layout'),
+                  FolderTemplateNode('Navigation'),
+                ],
+              ),
+            ],
+          ),
+          FolderTemplateNode(
+            'AI / Machine Learning',
+            children: <FolderTemplateNode>[
+              FolderTemplateNode(
+                'ML Fundamentals',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Supervised vs Unsupervised'),
+                  FolderTemplateNode('Overfitting'),
+                  FolderTemplateNode('Cross Validation'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Models',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Linear Regression'),
+                  FolderTemplateNode('Trees'),
+                  FolderTemplateNode('Neural Networks'),
+                  FolderTemplateNode('SVM'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Evaluation',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Precision/Recall'),
+                  FolderTemplateNode('ROC-AUC'),
+                  FolderTemplateNode('Confusion Matrix'),
+                ],
+              ),
+            ],
+          ),
+          FolderTemplateNode(
+            'Interview Prep',
+            children: <FolderTemplateNode>[
+              FolderTemplateNode(
+                'LeetCode Patterns',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Array Patterns'),
+                  FolderTemplateNode('Tree Patterns'),
+                  FolderTemplateNode('Graph Patterns'),
+                  FolderTemplateNode('DP Patterns'),
+                ],
+              ),
+              FolderTemplateNode(
+                'Behavioral Questions',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('STAR Method'),
+                  FolderTemplateNode('Common Behaviors'),
+                  FolderTemplateNode('Company Culture'),
+                ],
+              ),
+              FolderTemplateNode(
+                'System Design Questions',
+                children: <FolderTemplateNode>[
+                  FolderTemplateNode('Design URL Shortener'),
+                  FolderTemplateNode('Design Twitter'),
+                  FolderTemplateNode('Design WhatsApp'),
+                ],
+              ),
+            ],
+          ),
+          FolderTemplateNode(
+            'Projects',
+            children: <FolderTemplateNode>[
+              FolderTemplateNode('Portfolio Project 1'),
+              FolderTemplateNode('Portfolio Project 2'),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+
+  static const List<FolderTemplate> all = <FolderTemplate>[medicalStudent, computerScience];
 }

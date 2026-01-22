@@ -449,60 +449,198 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
   }
 
   Future<void> _showImportFoldersDialog() async {
-    if (tree.roots.isNotEmpty) return;
-
     final result = await showDialog<String>(
       context: context,
       builder: (context) {
-        String selectedTemplateId = FolderTemplates.medicalStudent.id;
+        String selectedTemplateId = '';
         bool importing = false;
 
         return StatefulBuilder(
           builder: (context, setLocalState) {
-            return AlertDialog(
-              title: const Text('Choose a folder template'),
-              content: SizedBox(
-                width: 420,
+            return Dialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              elevation: 12,
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    RadioListTile<String>(
-                      value: FolderTemplates.medicalStudent.id,
-                      groupValue: selectedTemplateId,
-                      onChanged: importing
-                          ? null
-                          : (v) {
-                              if (v == null) return;
-                              setLocalState(() => selectedTemplateId = v);
-                            },
-                      title: Text(FolderTemplates.medicalStudent.title),
-                      subtitle: Text(FolderTemplates.medicalStudent.description),
+                    const Text(
+                      'Choose a folder template',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    // Template cards
+                    ...FolderTemplates.all.map((template) {
+                      final isSelected = selectedTemplateId == template.id;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: importing
+                                ? null
+                                : () {
+                                    setLocalState(() => selectedTemplateId = template.id);
+                                  },
+                            borderRadius: BorderRadius.circular(16),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                color: isSelected
+                                    ? Theme.of(context).brightness == Brightness.dark
+                                        ? const Color(0xFF1F2A27)
+                                        : Colors.blue.withValues(alpha: 0.1)
+                                    : Theme.of(context).brightness == Brightness.dark
+                                        ? const Color(0xFF2A3431)
+                                        : Colors.grey[50],
+                                border: isSelected
+                                    ? Border.all(
+                                        color: Theme.of(context).colorScheme.primary,
+                                        width: 2,
+                                      )
+                                    : null,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Theme.of(context).brightness == Brightness.dark
+                                        ? Colors.black.withValues(alpha: 0.3)
+                                        : Colors.black.withValues(alpha: 0.1),
+                                    blurRadius: isSelected ? 8 : 4,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: Stack(
+                                children: [
+                                  Row(
+                                    children: [
+                                      // Leading icon in rounded square
+                                      Container(
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(10),
+                                          gradient: LinearGradient(
+                                            colors: [
+                                              Theme.of(context).colorScheme.primary,
+                                              Theme.of(context).colorScheme.primary.withValues(alpha: 0.8),
+                                            ],
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          _getTemplateIcon(template.id),
+                                          color: Colors.white,
+                                          size: 24,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      // Title and subtitle
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              template.title,
+                                              style: TextStyle(
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w600,
+                                                color: Theme.of(context).brightness == Brightness.dark
+                                                    ? Colors.white
+                                                    : Colors.black87,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              template.description,
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                color: Theme.of(context).brightness == Brightness.dark
+                                                    ? Colors.grey[400]
+                                                    : Colors.grey[600],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  // Check icon for selected state
+                                  if (isSelected)
+                                    Positioned(
+                                      top: 8,
+                                      right: 8,
+                                      child: Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: Theme.of(context).colorScheme.primary,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.check,
+                                          color: Colors.white,
+                                          size: 16,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                    const SizedBox(height: 24),
+                    // Action buttons
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: importing ? null : () => Navigator.of(context).pop(null),
+                          child: const Text('Cancel'),
+                        ),
+                        const SizedBox(width: 12),
+                        ElevatedButton(
+                          onPressed: importing || selectedTemplateId.isEmpty
+                              ? null
+                              : () async {
+                                  setLocalState(() => importing = true);
+                                  await Future<void>.delayed(const Duration(milliseconds: 250));
+                                  Navigator.of(context).pop(selectedTemplateId);
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Theme.of(context).colorScheme.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: importing
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                  ),
+                                )
+                              : const Text('Import'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: importing ? null : () => Navigator.of(context).pop(null),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: importing
-                      ? null
-                      : () async {
-                          setLocalState(() => importing = true);
-                          await Future<void>.delayed(const Duration(milliseconds: 250));
-                          Navigator.of(context).pop(selectedTemplateId);
-                        },
-                  child: importing
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Import'),
-                ),
-              ],
             );
           },
         );
@@ -512,8 +650,6 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
     if (!mounted) return;
     if (result == null) return;
 
-    if (tree.roots.isNotEmpty) return;
-
     final template = FolderTemplates.all.firstWhere(
       (t) => t.id == result,
       orElse: () => FolderTemplates.medicalStudent,
@@ -522,21 +658,27 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
     await _importTemplate(template);
   }
 
+  IconData _getTemplateIcon(String templateId) {
+    switch (templateId) {
+      case 'medical_student':
+        return Icons.school;
+      case 'computer_science':
+        return Icons.computer;
+      default:
+        return Icons.folder;
+    }
+  }
+
   Future<void> _importTemplate(FolderTemplate template) async {
     for (final root in template.roots) {
       final createdRoot = tree.createRoot(root.name);
+      // Ensure imported root starts collapsed
+      createdRoot.isExpanded = false;
       _importTemplateChildren(parentId: createdRoot.id, children: root.children);
     }
 
     if (mounted) {
       setState(() {});
-      if (_treeScrollController.hasClients) {
-        await _treeScrollController.animateTo(
-          0,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
-      }
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${template.title} folders imported')),
@@ -550,6 +692,8 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
   }) {
     for (final child in children) {
       final created = tree.createChild(parentId, child.name);
+      // Ensure imported child starts collapsed
+      created.isExpanded = false;
       if (child.children.isNotEmpty) {
         _importTemplateChildren(parentId: created.id, children: child.children);
       }
@@ -800,50 +944,52 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
           ? const Color(0xFF0F1413)
           : null,
       appBar: AppBar(
-        title: tree.roots.isEmpty
-            ? InkWell(
-                onTap: _showImportFoldersDialog,
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.download_rounded, size: 20),
-                      const SizedBox(width: 10),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Import folders',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+        title: Row(
+          children: [
+            InkWell(
+              onTap: _showImportFoldersDialog,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.download_rounded, size: 20),
+                    const SizedBox(width: 10),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Import folders',
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
-                          Text(
-                            'Start with a template',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Theme.of(context).brightness == Brightness.dark
-                                  ? Colors.grey.shade300
-                                  : Colors.grey.shade700,
-                            ),
+                        ),
+                        Text(
+                          'Start with a template',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? Colors.grey.shade300
+                                : Colors.grey.shade700,
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              )
-            : const Text('Folders'),
+              ),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'New Folder',
             onPressed: () => _createRootFolder(context),
             icon: const Icon(Icons.create_new_folder_outlined),
-                        ),
-                      ],
-                    ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _createRootFolder(context),
         icon: const Icon(Icons.add),
@@ -878,39 +1024,6 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
             final totalSeconds = roots.fold(0, (sum, root) => sum + tree.subtreeStudySeconds(root.id));
             final completionPercent = tree.overallCompletionPercent;
 
-            if (roots.isEmpty) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.folder_open, size: 48),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'No folders yet.',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Create a main folder, then long-press it to add subfolders.',
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 12),
-                        ElevatedButton.icon(
-                          onPressed: () => _createRootFolder(context),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Create Folder'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }
-
             return Column(
               children: [
                 // Summary cards row (Total + Achievements)
@@ -930,8 +1043,9 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
                           ),
                         ),
                         const SizedBox(width: 12),
-                        Expanded(
-                          flex: 1,
+                        SizedBox(
+                          width: 92,
+                          height: 92,
                           child: _SummaryCard(
                             icon: Icons.emoji_events_outlined,
                             title: '',
@@ -944,8 +1058,42 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
                     ),
                   ),
                 ),
-                // Folder list
-                Expanded(child: _buildTreeList(context)),
+                if (roots.isEmpty)
+                  Expanded(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.folder_open, size: 48),
+                              const SizedBox(height: 12),
+                              const Text(
+                                'No folders yet.',
+                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'Create a main folder, then long-press it to add subfolders.',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 12),
+                              ElevatedButton.icon(
+                                onPressed: () => _createRootFolder(context),
+                                icon: const Icon(Icons.add),
+                                label: const Text('Create Folder'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  // Folder list
+                  Expanded(child: _buildTreeList(context)),
               ],
             );
           },
@@ -1417,11 +1565,20 @@ class _SummaryCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? Colors.black.withValues(alpha: 0.4)
+                : Colors.black.withValues(alpha: 0.15),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Icon(
         icon,
         color: Colors.white,
-        size: 28,
+        size: 32,
       ),
     );
 
@@ -1436,6 +1593,8 @@ class _SummaryCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        iconContainer,
+                        const SizedBox(height: 19),
                         Text(
                           title,
                           maxLines: 1,
@@ -1450,8 +1609,6 @@ class _SummaryCard extends StatelessWidget {
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                        const SizedBox(height: 5),
-                        iconContainer,
                       ],
                     ),
             )

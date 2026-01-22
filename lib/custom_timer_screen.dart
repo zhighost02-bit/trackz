@@ -27,6 +27,7 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
   late AnimationController _startAnimationController;
   late Animation<double> _scaleAnimation;
   late Animation<double> _opacityAnimation;
+  late final AnimationController _breathController;
   // User-defined quick select durations (in minutes)
   List<int> _userQuickDurations = [];
 
@@ -58,6 +59,11 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
       curve: const Interval(0.0, 0.3, curve: Curves.easeIn),
     ));
 
+    _breathController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4200),
+    );
+
     // Ensure a TimerSession exists for this folder after the first frame
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final timerManager = context.read<TimerManager>();
@@ -78,6 +84,7 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
   void dispose() {
     _audioPlayer.dispose();
     _startAnimationController.dispose();
+    _breathController.dispose();
     super.dispose();
   }
 
@@ -180,6 +187,17 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
                   session.totalSeconds;
           final isFinished = session.remainingSeconds <= 0;
 
+          if (session.isRunning) {
+            if (!_breathController.isAnimating) {
+              _breathController.repeat(reverse: true);
+            }
+          } else {
+            if (_breathController.isAnimating) {
+              _breathController.stop();
+              _breathController.value = 0;
+            }
+          }
+
           return SingleChildScrollView(
             child: Column(
               children: [
@@ -193,69 +211,65 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         // Circular progress indicator with timer
-                        SizedBox(
-                          width: 280,
-                          height: 280,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              // Background circle
-                              Container(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Theme.of(context).brightness == Brightness.dark
-                                      ? Colors.grey[800]
-                                      : Colors.grey[100],
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Theme.of(context).brightness == Brightness.dark
-                                          ? Colors.black.withValues(alpha: 0.3)
-                                          : Colors.black.withValues(alpha: 0.1),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
+                        AspectRatio(
+                          aspectRatio: 1,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 280, maxHeight: 280),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                // Track ring + progress arc (CustomPaint)
+                                TweenAnimationBuilder<double>(
+                                  tween: Tween<double>(begin: 0, end: progress),
+                                  duration: const Duration(milliseconds: 900),
+                                  curve: Curves.linear,
+                                  builder: (context, p, _) {
+                                    return CustomPaint(
+                                      painter: TimerProgressPainter(
+                                        progress: p,
+                                        isFinished: isFinished,
+                                        brightness: Theme.of(context).brightness,
+                                      ),
+                                      size: const Size(280, 280),
+                                    );
+                                  },
                                 ),
-                              ),
-                              // Progress circle (animated)
-                              CustomPaint(
-                                painter: TimerProgressPainter(
-                                  progress: progress,
-                                  isFinished: isFinished,
-                                  brightness: Theme.of(context).brightness,
-                                ),
-                                size: const Size(280, 280),
-                              ),
-                              // Center time display with animation
-                              AnimatedBuilder(
-                                animation: _startAnimationController,
-                                builder: (context, child) {
-                                  return Transform.scale(
-                                    scale: _scaleAnimation.value,
-                                    child: Opacity(
-                                      opacity: session.isRunning ? 1.0 : _opacityAnimation.value,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(20),
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: Colors.transparent,
-                                        ),
-                                        child: _buildInlineTimePicker(
-                                          context,
-                                          timerManager,
-                                          session.totalSeconds ~/ 60,
-                                          isFinished,
-                                          session.isRunning,
-                                          session.remainingSeconds,
-                                          widget.folderId,
-                                          Theme.of(context).brightness,
+                                // Center content (time + subtitle)
+                                AnimatedBuilder(
+                                  animation: _startAnimationController,
+                                  builder: (context, child) {
+                                    return Transform.scale(
+                                      scale: _scaleAnimation.value,
+                                      child: Opacity(
+                                        opacity: session.isRunning ? 1.0 : _opacityAnimation.value,
+                                        child: ScaleTransition(
+                                          scale: Tween<double>(begin: 1.0, end: 1.02).animate(
+                                            CurvedAnimation(
+                                              parent: _breathController,
+                                              curve: Curves.easeInOut,
+                                            ),
+                                          ),
+                                          child: SizedBox(
+                                            width: 200,
+                                            height: 200,
+                                            child: _buildInlineTimePicker(
+                                              context,
+                                              timerManager,
+                                              session.totalSeconds ~/ 60,
+                                              isFinished,
+                                              session.isRunning,
+                                              session.remainingSeconds,
+                                              widget.folderId,
+                                              Theme.of(context).brightness,
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 40),
@@ -730,7 +744,7 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
     final List<Color> colors = isDarkMode
-        ? <Color>[Colors.tealAccent.shade200, Colors.teal.shade400]
+        ? const <Color>[Color(0xFF2A8F86), Color(0xFF1F6F68)]
         : <Color>[Colors.teal.shade500, Colors.teal.shade700];
 
     return Container(
@@ -745,8 +759,8 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: (isDarkMode ? Colors.tealAccent : Colors.teal).withValues(alpha: isDarkMode ? 0.22 : 0.18),
-            blurRadius: 10,
+            color: (isDarkMode ? const Color(0xFF2A8F86) : Colors.teal).withValues(alpha: isDarkMode ? 0.12 : 0.16),
+            blurRadius: 9,
             offset: const Offset(0, 5),
           ),
         ],
@@ -778,8 +792,8 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
   Widget _buildResetButton(BuildContext context, TimerSession session, TimerManager timerManager) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
-    final Color fill = isDarkMode ? Colors.grey.shade800 : Colors.blueGrey.shade100;
-    final Color iconColor = isDarkMode ? Colors.white : Colors.black87;
+    final Color fill = isDarkMode ? const Color(0xFF1A2321) : Colors.blueGrey.shade100;
+    final Color iconColor = isDarkMode ? Colors.grey.shade200 : Colors.black87;
 
     return Container(
       width: 60,
@@ -811,7 +825,7 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
     final List<Color> colors = isDarkMode
-        ? <Color>[Colors.pink.shade300, Colors.pink.shade500]
+        ? const <Color>[Color(0xFFB2556D), Color(0xFF8E3A52)]
         : <Color>[Colors.pink.shade400, Colors.red.shade600];
 
     return Container(
@@ -1484,77 +1498,71 @@ class _InlineTimePickerState extends State<InlineTimePicker>
         // Time display with draggable numbers
         widget.isRunning
             ? _buildRunningTimeDisplay()
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Hours section
-                  GestureDetector(
-                    onVerticalDragStart: _onHoursDragStart,
-                    onVerticalDragUpdate: _onHoursDragUpdate,
-                    onVerticalDragEnd: _onHoursDragEnd,
-                    behavior: HitTestBehavior.opaque,
-                    child: Container(
-                      height: 120,
-                      width: 90,
-                      color: Colors.transparent,
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Hours section
+                    GestureDetector(
+                      onVerticalDragStart: _onHoursDragStart,
+                      onVerticalDragUpdate: _onHoursDragUpdate,
+                      onVerticalDragEnd: _onHoursDragEnd,
+                      behavior: HitTestBehavior.opaque,
                       child: Stack(
-                        alignment: Alignment.center,
-                        clipBehavior: Clip.none,
                         children: _buildHoursStackChildren(),
                       ),
                     ),
-                  ),
-
-                  // Colon separator
-                  Text(
-                    ':',
-                    style: TextStyle(
-                      fontSize: 72,
-                      fontWeight: FontWeight.bold,
-                      color: widget.isFinished
-                          ? Colors.green
-                          : widget.brightness == Brightness.dark
-                              ? Colors.white
-                              : Colors.blue[800],
+                    const SizedBox(width: 8),
+                    const Text(
+                      ':',
+                      style: TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: Colors.grey),
                     ),
-                  ),
-
-                  // Minutes section
-                  GestureDetector(
-                    onVerticalDragStart: _onMinutesDragStart,
-                    onVerticalDragUpdate: _onMinutesDragUpdate,
-                    onVerticalDragEnd: _onMinutesDragEnd,
-                    behavior: HitTestBehavior.opaque,
-                    child: Container(
-                      height: 120,
-                      width: 90,
-                      color: Colors.transparent,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        clipBehavior: Clip.none,
-                        children: _buildMinutesStackChildren(),
+                    const SizedBox(width: 8),
+                    // Minutes section
+                    GestureDetector(
+                      onVerticalDragStart: _onMinutesDragStart,
+                      onVerticalDragUpdate: _onMinutesDragUpdate,
+                      onVerticalDragEnd: _onMinutesDragEnd,
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        height: 120,
+                        width: 90,
+                        color: Colors.transparent,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          clipBehavior: Clip.none,
+                          children: _buildMinutesStackChildren(),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
 
-        const SizedBox(height: 8),
-
-        // Status text
-        Builder(
-          builder: (context) {
-            final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-            return Text(
-              statusText,
-              style: TextStyle(
-                fontSize: 16,
-                color: isDarkMode ? Colors.grey[300] : Colors.grey[600],
-                fontWeight: FontWeight.w500,
+        // Subtitle (hide or lower opacity while running)
+        if (!widget.isRunning)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                statusText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: widget.brightness == Brightness.dark
+                      ? Colors.grey.shade400
+                      : Colors.grey.shade600,
+                ),
               ),
-            );
-          },
-        ),
+            ),
+          ),
+        if (widget.isRunning)
+          const SizedBox.shrink(),
       ],
     );
   }
@@ -1569,21 +1577,62 @@ class _InlineTimePickerState extends State<InlineTimePicker>
 
     final textColor = widget.brightness == Brightness.dark ? Colors.white : Colors.blue[800];
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        // Hours (only show if > 0)
-        if (hours > 0) ...[
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Hours (only show if > 0)
+          if (hours > 0) ...[
+            Text(
+              hours.toString().padLeft(2, '0'),
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: 42,
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+            ),
+            Text(
+              ':',
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: 42,
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+            ),
+          ],
+          // Minutes
           Text(
-            hours.toString().padLeft(2, '0'),
+            minutes.toString().padLeft(2, '0'),
+            maxLines: 1,
+            softWrap: false,
             style: TextStyle(
               fontSize: 42,
               fontWeight: FontWeight.bold,
               color: textColor,
             ),
           ),
+          // Minutes colon
           Text(
             ':',
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontSize: 42,
+              fontWeight: FontWeight.bold,
+              color: textColor,
+            ),
+          ),
+          // Seconds
+          Text(
+            seconds.toString().padLeft(2, '0'),
+            maxLines: 1,
+            softWrap: false,
             style: TextStyle(
               fontSize: 42,
               fontWeight: FontWeight.bold,
@@ -1591,34 +1640,7 @@ class _InlineTimePickerState extends State<InlineTimePicker>
             ),
           ),
         ],
-        // Minutes
-        Text(
-          minutes.toString().padLeft(2, '0'),
-          style: TextStyle(
-            fontSize: 42,
-            fontWeight: FontWeight.bold,
-            color: textColor,
-          ),
-        ),
-        // Minutes colon
-        Text(
-          ':',
-          style: TextStyle(
-            fontSize: 42,
-            fontWeight: FontWeight.bold,
-            color: textColor,
-          ),
-        ),
-        // Seconds
-        Text(
-          seconds.toString().padLeft(2, '0'),
-          style: TextStyle(
-            fontSize: 42,
-            fontWeight: FontWeight.bold,
-            color: textColor,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -1744,46 +1766,44 @@ class TimerProgressPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 8;
+    final radius = size.width / 2 - 3; // Adjusted for 6px stroke
 
-    // Draw outer ring
-    final ringPaint = Paint()
-      ..color = isFinished
-          ? Colors.green
-          : brightness == Brightness.dark
-              ? Colors.white
-              : Colors.blue
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 12
-      ..strokeCap = StrokeCap.round;
-
-    // Draw background arc
+    // Draw track ring (full 360°)
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius),
       -3.14159 / 2,
       6.28318,
       false,
       Paint()
-        ..color = brightness == Brightness.dark ? Colors.grey[600]! : Colors.grey[300]!
+        ..color = brightness == Brightness.dark
+            ? const Color(0xFF4A5552) // Visible but subtle gray
+            : Colors.grey[300]!
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 12,
+        ..strokeWidth = 6 // Thin ring
+        ..strokeCap = StrokeCap.round,
     );
 
-  // Draw progress arc
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -3.14159 / 2,
-      6.28318 * progress,
-      false,
-      ringPaint,
-    );
+    // Draw progress arc
+    if (progress > 0) {
+      final activeColor = isFinished
+          ? Colors.green
+          : brightness == Brightness.dark
+              ? const Color(0xFF5BA99C) // Muted accent
+              : Colors.blue[800]!;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -3.14159 / 2,
+        6.28318 * progress,
+        false,
+        Paint()
+          ..color = activeColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6 // Thin ring
+          ..strokeCap = StrokeCap.round,
+      );
+    }
 
-    // Draw center circle
-    canvas.drawCircle(
-      center,
-      radius - 8,
-      Paint()..color = brightness == Brightness.dark ? Colors.grey[700]! : Colors.white,
-    );
+    // NO inner disc - transparent center
   }
 
   @override
