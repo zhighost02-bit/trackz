@@ -409,11 +409,15 @@ class FoldersScreen extends StatefulWidget {
   State<FoldersScreen> createState() => _FoldersScreenState();
 }
 
-class _FoldersScreenState extends State<FoldersScreen> {
+class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateMixin {
   late final FolderTreeController tree;
 
   // Optional: you can use this if you want periodic refresh for external changes.
   Timer? _ticker;
+
+  final List<String> _achievementToastQueue = <String>[];
+  bool _isAchievementToastShowing = false;
+  static const int _maxQueuedAchievementToasts = 6;
 
   @override
   void initState() {
@@ -425,7 +429,10 @@ class _FoldersScreenState extends State<FoldersScreen> {
       final timerManager = context.read<TimerManager>();
       timerManager.onFolderTimeUpdate = (folderId, seconds) {
         if (seconds > 0) {
-          AchievementsStore.instance.addStudiedSeconds(seconds);
+          AchievementsStore.instance.addStudiedSeconds(seconds).then((newlyUnlocked) {
+            if (!mounted) return;
+            _enqueueAchievementToast(newlyUnlocked);
+          });
           tree.addStudySeconds(folderId, seconds);
         }
       };
@@ -443,6 +450,175 @@ class _FoldersScreenState extends State<FoldersScreen> {
       if (!mounted) return;
       setState(() {});
     });
+  }
+
+  void _enqueueAchievementToast(List<String> newlyUnlockedIds) {
+    if (newlyUnlockedIds.isEmpty) return;
+
+    for (final id in newlyUnlockedIds) {
+      final def = AchievementsStore.instance.defForId(id);
+      final title = def?.title ?? id;
+
+      if (_achievementToastQueue.contains(title)) continue;
+      _achievementToastQueue.add(title);
+    }
+
+    while (_achievementToastQueue.length > _maxQueuedAchievementToasts) {
+      _achievementToastQueue.removeAt(0);
+    }
+
+    _drainAchievementToastQueue();
+  }
+
+  Future<void> _drainAchievementToastQueue() async {
+    if (_isAchievementToastShowing) return;
+    if (_achievementToastQueue.isEmpty) return;
+
+    _isAchievementToastShowing = true;
+    try {
+      while (_achievementToastQueue.isNotEmpty && mounted) {
+        final title = _achievementToastQueue.removeAt(0);
+        await _showAchievementToast(title);
+      }
+    } finally {
+      _isAchievementToastShowing = false;
+    }
+  }
+
+  Future<void> _showAchievementToast(String title) async {
+    final overlay = Overlay.of(context);
+    if (overlay == null) return;
+
+    final controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+      reverseDuration: const Duration(milliseconds: 260),
+    );
+
+    final slide = Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(
+      CurvedAnimation(parent: controller, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic),
+    );
+    final fade = Tween<double>(begin: 0, end: 1).animate(
+      CurvedAnimation(parent: controller, curve: Curves.easeOut, reverseCurve: Curves.easeIn),
+    );
+
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (context) {
+        final decoration = BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: Theme.of(context).brightness == Brightness.dark
+              ? Colors.grey.shade800.withValues(alpha: 0.95)
+              : Colors.white.withValues(alpha: 0.95),
+          boxShadow: [
+            BoxShadow(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.black.withValues(alpha: 0.35)
+                  : Colors.black.withValues(alpha: 0.18),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+          border: Border.all(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? Colors.grey.shade700
+                : Colors.grey.shade200,
+            width: 1,
+          ),
+        );
+
+        return Positioned(
+          top: 16,
+          right: 16,
+          child: SafeArea(
+            child: SlideTransition(
+              position: slide,
+              child: FadeTransition(
+                opacity: fade,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360, minWidth: 280),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: widget.onGoToAchievements,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        decoration: decoration,
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Theme.of(context).colorScheme.primary,
+                                    Theme.of(context).colorScheme.primary.withValues(alpha: 0.8),
+                                  ],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(Icons.emoji_events, color: Colors.white, size: 22),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Achievement Unlocked',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                      color: Theme.of(context).brightness == Brightness.dark
+                                          ? Colors.grey.shade300
+                                          : Colors.grey.shade700,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.2,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: Theme.of(context).brightness == Brightness.dark
+                                          ? Colors.white
+                                          : Colors.black87,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    overlay.insert(entry);
+    await controller.forward();
+    await Future<void>.delayed(const Duration(seconds: 5));
+    if (mounted) {
+      await controller.reverse();
+    }
+    entry.remove();
+    controller.dispose();
   }
 
   @override
@@ -710,7 +886,10 @@ class _FoldersScreenState extends State<FoldersScreen> {
     }
 
     if (seconds > 0) {
-      AchievementsStore.instance.addStudiedSeconds(seconds);
+      final newlyUnlocked = await AchievementsStore.instance.addStudiedSeconds(seconds);
+      if (mounted) {
+        _enqueueAchievementToast(newlyUnlocked);
+      }
       tree.addStudySeconds(folderId, seconds);
 
       // Optional: persist to DB (only if your AppDb supports it).

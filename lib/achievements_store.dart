@@ -1,29 +1,53 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+enum AchievementTier { bronze, silver, gold, diamond }
+
+class AchievementDef {
+  final String id;
+  final int thresholdSeconds;
+  final String title;
+  final AchievementTier tier;
+
+  const AchievementDef({
+    required this.id,
+    required this.thresholdSeconds,
+    required this.title,
+    this.tier = AchievementTier.bronze,
+  });
+}
+
 class AchievementsStore extends ChangeNotifier {
   static const String achievementIdStudy7Seconds = 'study_7_seconds';
   static const String achievementIdStudy10Seconds = 'study_10_seconds';
   static const String achievementIdStudy15Seconds = 'study_15_seconds';
   static const String achievementIdStudy20Seconds = 'study_20_seconds';
 
-  static const List<Map<String, Object>> achievementDefs = [
-    {
-      'id': achievementIdStudy7Seconds,
-      'thresholdSeconds': 7,
-    },
-    {
-      'id': achievementIdStudy10Seconds,
-      'thresholdSeconds': 10,
-    },
-    {
-      'id': achievementIdStudy15Seconds,
-      'thresholdSeconds': 15,
-    },
-    {
-      'id': achievementIdStudy20Seconds,
-      'thresholdSeconds': 20,
-    },
+  static const List<AchievementDef> achievementDefs = [
+    AchievementDef(
+      id: achievementIdStudy7Seconds,
+      thresholdSeconds: 7,
+      title: '7 Seconds Studied',
+      tier: AchievementTier.bronze,
+    ),
+    AchievementDef(
+      id: achievementIdStudy10Seconds,
+      thresholdSeconds: 10,
+      title: '10 Seconds Studied',
+      tier: AchievementTier.bronze,
+    ),
+    AchievementDef(
+      id: achievementIdStudy15Seconds,
+      thresholdSeconds: 15,
+      title: '15 Seconds Studied',
+      tier: AchievementTier.silver,
+    ),
+    AchievementDef(
+      id: achievementIdStudy20Seconds,
+      thresholdSeconds: 20,
+      title: '20 Seconds Studied',
+      tier: AchievementTier.gold,
+    ),
   ];
 
   static const String _keyTotalStudiedSeconds = 'total_studied_seconds';
@@ -46,6 +70,13 @@ class AchievementsStore extends ChangeNotifier {
 
   bool isUnlocked(String achievementId) => _unlocked[achievementId] ?? false;
 
+  AchievementDef? defForId(String achievementId) {
+    for (final d in achievementDefs) {
+      if (d.id == achievementId) return d;
+    }
+    return null;
+  }
+
   DateTime? unlockedAt(String achievementId) {
     final ms = _unlockedAtMillis[achievementId];
     return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
@@ -57,35 +88,40 @@ class AchievementsStore extends ChangeNotifier {
     _totalStudiedSeconds = prefs.getInt(_keyTotalStudiedSeconds) ?? 0;
 
     for (final def in achievementDefs) {
-      final id = def['id'] as String;
+      final id = def.id;
       _unlocked[id] = prefs.getBool('$_keyUnlockedPrefix$id') ?? false;
       _unlockedAtMillis[id] = prefs.getInt('$_keyUnlockedAtPrefix$id');
     }
 
     _loaded = true;
 
-    await _checkAndUnlockAchievements(prefs);
+    await _checkAndUnlockAchievements(prefs, emitNewUnlocks: false);
     notifyListeners();
   }
 
-  Future<void> addStudiedSeconds(int seconds) async {
-    if (seconds <= 0) return;
+  Future<List<String>> addStudiedSeconds(int seconds) async {
+    if (seconds <= 0) return <String>[];
 
     final prefs = await SharedPreferences.getInstance();
     _totalStudiedSeconds += seconds;
     await prefs.setInt(_keyTotalStudiedSeconds, _totalStudiedSeconds);
 
-    await _checkAndUnlockAchievements(prefs);
+    final newlyUnlocked = await _checkAndUnlockAchievements(prefs, emitNewUnlocks: true);
     notifyListeners();
+    return newlyUnlocked;
   }
 
-  Future<void> _checkAndUnlockAchievements(SharedPreferences prefs) async {
-    if (_totalStudiedSeconds <= 0) return;
+  Future<List<String>> _checkAndUnlockAchievements(
+    SharedPreferences prefs, {
+    required bool emitNewUnlocks,
+  }) async {
+    if (_totalStudiedSeconds <= 0) return <String>[];
 
     final now = DateTime.now().millisecondsSinceEpoch;
+    final newlyUnlocked = <String>[];
     for (final def in achievementDefs) {
-      final id = def['id'] as String;
-      final threshold = def['thresholdSeconds'] as int;
+      final id = def.id;
+      final threshold = def.thresholdSeconds;
 
       if (isUnlocked(id)) continue;
       if (_totalStudiedSeconds < threshold) continue;
@@ -95,6 +131,12 @@ class AchievementsStore extends ChangeNotifier {
 
       await prefs.setBool('$_keyUnlockedPrefix$id', true);
       await prefs.setInt('$_keyUnlockedAtPrefix$id', now);
+
+      if (emitNewUnlocks) {
+        newlyUnlocked.add(id);
+      }
     }
+
+    return newlyUnlocked;
   }
 }

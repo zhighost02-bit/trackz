@@ -20,6 +20,14 @@ class AchievementsScreen extends StatelessWidget {
     return '${two(dt.hour)}:${two(dt.minute)}';
   }
 
+  IconData _iconForAchievementId(String id) {
+    if (id == AchievementsStore.achievementIdStudy7Seconds) return Icons.bolt;
+    if (id == AchievementsStore.achievementIdStudy10Seconds) return Icons.emoji_events;
+    if (id == AchievementsStore.achievementIdStudy15Seconds) return Icons.star;
+    if (id == AchievementsStore.achievementIdStudy20Seconds) return Icons.timer;
+    return Icons.emoji_events;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -32,38 +40,21 @@ class AchievementsScreen extends StatelessWidget {
         builder: (context, _) {
           final store = AchievementsStore.instance;
 
-          final achievements = [
-            (
-              id: AchievementsStore.achievementIdStudy7Seconds,
-              title: '7 Seconds Studied',
-              description: 'Accumulate 7 seconds of study time.',
-              icon: Icons.bolt,
-            ),
-            (
-              id: AchievementsStore.achievementIdStudy10Seconds,
-              title: '10 Seconds Studied',
-              description: 'Accumulate 10 seconds of study time.',
-              icon: Icons.emoji_events,
-            ),
-            (
-              id: AchievementsStore.achievementIdStudy15Seconds,
-              title: '15 Seconds Studied',
-              description: 'Accumulate 15 seconds of study time.',
-              icon: Icons.star,
-            ),
-            (
-              id: AchievementsStore.achievementIdStudy20Seconds,
-              title: '20 Seconds Studied',
-              description: 'Accumulate 20 seconds of study time.',
-              icon: Icons.timer,
-            ),
-          ];
+          final totalStudied = store.totalStudiedSeconds;
+
+          final defs = AchievementsStore.achievementDefs.toList()
+            ..sort((a, b) {
+              final aUnlocked = store.isUnlocked(a.id);
+              final bUnlocked = store.isUnlocked(b.id);
+              if (aUnlocked != bUnlocked) return aUnlocked ? 1 : -1; // locked first
+              return a.thresholdSeconds.compareTo(b.thresholdSeconds);
+            });
 
           return ListView(
             padding: const EdgeInsets.all(16),
-            children: achievements.map((a) {
-              final unlocked = store.isUnlocked(a.id);
-              final unlockedAt = store.unlockedAt(a.id);
+            children: defs.map((def) {
+              final unlocked = store.isUnlocked(def.id);
+              final unlockedAt = store.unlockedAt(def.id);
 
               final statusColor = unlocked
                   ? Colors.green
@@ -71,6 +62,10 @@ class AchievementsScreen extends StatelessWidget {
                       ? Colors.grey.shade400
                       : Colors.grey.shade700);
               final contentOpacity = unlocked ? 1.0 : 0.55;
+
+              final threshold = def.thresholdSeconds;
+              final clamped = totalStudied > threshold ? threshold : totalStudied;
+              final progress = threshold <= 0 ? 0.0 : (clamped / threshold).clamp(0.0, 1.0);
 
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -93,7 +88,7 @@ class AchievementsScreen extends StatelessWidget {
                             ),
                             alignment: Alignment.center,
                             child: Icon(
-                              a.icon,
+                              _iconForAchievementId(def.id),
                               color: Theme.of(context).colorScheme.primary,
                             ),
                           ),
@@ -104,16 +99,43 @@ class AchievementsScreen extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  a.title,
+                                  def.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  a.description,
+                                  'Accumulate ${def.thresholdSeconds} seconds of study time.',
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
+                                if (!unlocked) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Progress: $clamped / $threshold sec',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: Theme.of(context).brightness == Brightness.dark
+                                          ? Colors.grey.shade300
+                                          : Colors.grey.shade700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: LinearProgressIndicator(
+                                      value: progress,
+                                      minHeight: 6,
+                                      backgroundColor: Theme.of(context).brightness == Brightness.dark
+                                          ? Colors.grey.shade700
+                                          : Colors.grey.shade300,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        Theme.of(context).colorScheme.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
