@@ -6,6 +6,7 @@ import 'custom_timer_screen.dart';
 import 'timer_manager.dart';
 import 'todo_list_screen.dart';
 import 'achievements_store.dart';
+import 'folder_templates.dart';
 
 /// ------------------------------
 /// DATA MODEL
@@ -415,6 +416,8 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
   // Optional: you can use this if you want periodic refresh for external changes.
   Timer? _ticker;
 
+  final ScrollController _treeScrollController = ScrollController();
+
   final List<String> _achievementToastQueue = <String>[];
   bool _isAchievementToastShowing = false;
   static const int _maxQueuedAchievementToasts = 6;
@@ -438,13 +441,6 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
       };
     });
 
-    // Demo seed (remove if you want empty start)
-    tree.createRoot('Renal');
-    tree.createRoot('GIT');
-    final a = tree.createRoot('Anatomy');
-    final a1 = tree.createChild(a.id, 'Upper Limb');
-    tree.createChild(a1.id, 'Brachial Plexus');
-
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       // Not strictly necessary here, but kept safe if your timer updates come from elsewhere.
       if (!mounted) return;
@@ -452,15 +448,120 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
     });
   }
 
+  Future<void> _showImportFoldersDialog() async {
+    if (tree.roots.isNotEmpty) return;
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        String selectedTemplateId = FolderTemplates.medicalStudent.id;
+        bool importing = false;
+
+        return StatefulBuilder(
+          builder: (context, setLocalState) {
+            return AlertDialog(
+              title: const Text('Choose a folder template'),
+              content: SizedBox(
+                width: 420,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RadioListTile<String>(
+                      value: FolderTemplates.medicalStudent.id,
+                      groupValue: selectedTemplateId,
+                      onChanged: importing
+                          ? null
+                          : (v) {
+                              if (v == null) return;
+                              setLocalState(() => selectedTemplateId = v);
+                            },
+                      title: Text(FolderTemplates.medicalStudent.title),
+                      subtitle: Text(FolderTemplates.medicalStudent.description),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: importing ? null : () => Navigator.of(context).pop(null),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: importing
+                      ? null
+                      : () async {
+                          setLocalState(() => importing = true);
+                          await Future<void>.delayed(const Duration(milliseconds: 250));
+                          Navigator.of(context).pop(selectedTemplateId);
+                        },
+                  child: importing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Import'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (!mounted) return;
+    if (result == null) return;
+
+    if (tree.roots.isNotEmpty) return;
+
+    final template = FolderTemplates.all.firstWhere(
+      (t) => t.id == result,
+      orElse: () => FolderTemplates.medicalStudent,
+    );
+
+    await _importTemplate(template);
+  }
+
+  Future<void> _importTemplate(FolderTemplate template) async {
+    for (final root in template.roots) {
+      final createdRoot = tree.createRoot(root.name);
+      _importTemplateChildren(parentId: createdRoot.id, children: root.children);
+    }
+
+    if (mounted) {
+      setState(() {});
+      if (_treeScrollController.hasClients) {
+        await _treeScrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${template.title} folders imported')),
+      );
+    }
+  }
+
+  void _importTemplateChildren({
+    required String parentId,
+    required List<FolderTemplateNode> children,
+  }) {
+    for (final child in children) {
+      final created = tree.createChild(parentId, child.name);
+      if (child.children.isNotEmpty) {
+        _importTemplateChildren(parentId: created.id, children: child.children);
+      }
+    }
+  }
+
   void _enqueueAchievementToast(List<String> newlyUnlockedIds) {
     if (newlyUnlockedIds.isEmpty) return;
 
     for (final id in newlyUnlockedIds) {
-      final def = AchievementsStore.instance.defForId(id);
-      final title = def?.title ?? id;
-
-      if (_achievementToastQueue.contains(title)) continue;
-      _achievementToastQueue.add(title);
+      if (_achievementToastQueue.contains(id)) continue;
+      _achievementToastQueue.add(id);
     }
 
     while (_achievementToastQueue.length > _maxQueuedAchievementToasts) {
@@ -477,17 +578,45 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
     _isAchievementToastShowing = true;
     try {
       while (_achievementToastQueue.isNotEmpty && mounted) {
-        final title = _achievementToastQueue.removeAt(0);
-        await _showAchievementToast(title);
+        final achievementId = _achievementToastQueue.removeAt(0);
+        await _showAchievementToast(achievementId);
       }
     } finally {
       _isAchievementToastShowing = false;
     }
   }
 
-  Future<void> _showAchievementToast(String title) async {
+  Color _trophyColorForRarity(AchievementRarity rarity) {
+    switch (rarity) {
+      case AchievementRarity.bronze:
+        return const Color(0xFFCD7F32);
+      case AchievementRarity.silver:
+        return const Color(0xFFC0C0C0);
+      case AchievementRarity.gold:
+        return const Color(0xFFFFD700);
+      case AchievementRarity.diamond:
+        return const Color(0xFF4FC3F7);
+    }
+  }
+
+  IconData _trophyIconForRarity(AchievementRarity rarity) {
+    switch (rarity) {
+      case AchievementRarity.diamond:
+        return Icons.workspace_premium;
+      case AchievementRarity.gold:
+      case AchievementRarity.silver:
+      case AchievementRarity.bronze:
+        return Icons.emoji_events;
+    }
+  }
+
+  Future<void> _showAchievementToast(String achievementId) async {
     final overlay = Overlay.of(context);
     if (overlay == null) return;
+
+    final def = AchievementsStore.instance.defForId(achievementId);
+    final title = def?.title ?? achievementId;
+    final rarity = def?.rarity ?? AchievementRarity.bronze;
 
     final controller = AnimationController(
       vsync: this,
@@ -563,7 +692,41 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
                                 ),
                               ),
                               alignment: Alignment.center,
-                              child: const Icon(Icons.emoji_events, color: Colors.white, size: 22),
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  const Positioned.fill(
+                                    child: Align(
+                                      alignment: Alignment.center,
+                                      child: Icon(Icons.emoji_events, color: Colors.white, size: 22),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    right: -6,
+                                    top: -6,
+                                    child: Container(
+                                      width: 18,
+                                      height: 18,
+                                      decoration: BoxDecoration(
+                                        color: _trophyColorForRarity(rarity),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Theme.of(context).brightness == Brightness.dark
+                                              ? Colors.grey.shade900.withValues(alpha: 0.6)
+                                              : Colors.white.withValues(alpha: 0.9),
+                                          width: 1,
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Icon(
+                                        _trophyIconForRarity(rarity),
+                                        size: 12,
+                                        color: Colors.black.withValues(alpha: 0.75),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -624,6 +787,7 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
   @override
   void dispose() {
     _ticker?.cancel();
+    _treeScrollController.dispose();
     tree.dispose();
     super.dispose();
   }
@@ -632,8 +796,46 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
   Widget build(BuildContext context) {
     // This ensures the list won’t overflow with many items.
     return Scaffold(
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF0F1413)
+          : null,
       appBar: AppBar(
-        title: const Text('Folders'),
+        title: tree.roots.isEmpty
+            ? InkWell(
+                onTap: _showImportFoldersDialog,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.download_rounded, size: 20),
+                      const SizedBox(width: 10),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Import folders',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            'Start with a template',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context).brightness == Brightness.dark
+                                  ? Colors.grey.shade300
+                                  : Colors.grey.shade700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : const Text('Folders'),
         actions: [
           IconButton(
             tooltip: 'New Folder',
@@ -658,14 +860,14 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
                     Colors.white,
                   ],
                 )
-                : RadialGradient(
-                  center: Alignment.center,
-                  radius: 1.0,
-                  colors: [
-                    Colors.grey.shade800,  // Center (lighter)
-                    Colors.grey.shade900,  // Outside edges (darker)
-                  ],
-                ),
+                : const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0xFF121816),
+                      Color(0xFF0F1413),
+                    ],
+                  ),
         ),
         child: AnimatedBuilder(
           animation: tree,
@@ -755,6 +957,7 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
     final roots = tree.roots;
 
     return ListView.builder(
+      controller: _treeScrollController,
       padding: const EdgeInsets.only(bottom: 88),
       itemCount: roots.length,
       itemBuilder: (context, index) {
@@ -782,7 +985,9 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
         ),
-        color: Theme.of(context).cardColor,
+        color: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF1A2321)
+            : Theme.of(context).cardColor,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 7),
           child: Column(
@@ -1181,7 +1386,7 @@ class _SummaryCard extends StatelessWidget {
     final decoration = BoxDecoration(
       borderRadius: BorderRadius.circular(16),
       color: Theme.of(context).brightness == Brightness.dark
-          ? Colors.grey.shade800.withValues(alpha: 0.8)
+          ? const Color(0xFF1F2A27)
           : Colors.white.withValues(alpha: 0.9),
       boxShadow: [
         BoxShadow(
@@ -1192,12 +1397,12 @@ class _SummaryCard extends StatelessWidget {
           offset: const Offset(0, 2),
         ),
       ],
-      border: Border.all(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? Colors.grey.shade700
-            : Colors.grey.shade200,
-        width: 1,
-      ),
+      border: Theme.of(context).brightness == Brightness.dark
+          ? null
+          : Border.all(
+              color: Colors.grey.shade200,
+              width: 1,
+            ),
     );
 
     final iconContainer = Container(
@@ -1223,7 +1428,33 @@ class _SummaryCard extends StatelessWidget {
     final contents = Padding(
       padding: const EdgeInsets.all(16),
       child: iconOnly
-          ? Center(child: iconContainer)
+          ? Center(
+              child: title.isEmpty
+                  ? iconContainer
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          softWrap: false,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? Colors.grey.shade300.withValues(alpha: 0.85)
+                                : Colors.grey.shade600.withValues(alpha: 0.85),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        iconContainer,
+                      ],
+                    ),
+            )
           : Row(
               children: [
                 iconContainer,
@@ -1297,11 +1528,48 @@ class _SummaryCard extends StatelessWidget {
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: _PressScaleInkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
           child: contents,
         ),
+      ),
+    );
+  }
+}
+
+class _PressScaleInkWell extends StatefulWidget {
+  final VoidCallback? onTap;
+  final BorderRadius borderRadius;
+  final Widget child;
+
+  const _PressScaleInkWell({
+    required this.onTap,
+    required this.borderRadius,
+    required this.child,
+  });
+
+  @override
+  State<_PressScaleInkWell> createState() => _PressScaleInkWellState();
+}
+
+class _PressScaleInkWellState extends State<_PressScaleInkWell> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: widget.onTap,
+      borderRadius: widget.borderRadius,
+      onHighlightChanged: (v) {
+        if (!mounted) return;
+        setState(() => _pressed = v);
+      },
+      child: AnimatedScale(
+        scale: _pressed ? 0.97 : 1.0,
+        duration: const Duration(milliseconds: 90),
+        curve: Curves.easeOut,
+        child: widget.child,
       ),
     );
   }

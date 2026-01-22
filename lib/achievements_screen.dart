@@ -20,12 +20,41 @@ class AchievementsScreen extends StatelessWidget {
     return '${two(dt.hour)}:${two(dt.minute)}';
   }
 
-  IconData _iconForAchievementId(String id) {
-    if (id == AchievementsStore.achievementIdStudy7Seconds) return Icons.bolt;
-    if (id == AchievementsStore.achievementIdStudy10Seconds) return Icons.emoji_events;
-    if (id == AchievementsStore.achievementIdStudy15Seconds) return Icons.star;
-    if (id == AchievementsStore.achievementIdStudy20Seconds) return Icons.timer;
-    return Icons.emoji_events;
+  int _rarityRank(AchievementRarity rarity) {
+    switch (rarity) {
+      case AchievementRarity.diamond:
+        return 4;
+      case AchievementRarity.gold:
+        return 3;
+      case AchievementRarity.silver:
+        return 2;
+      case AchievementRarity.bronze:
+        return 1;
+    }
+  }
+
+  IconData _trophyIconForRarity(AchievementRarity rarity) {
+    switch (rarity) {
+      case AchievementRarity.diamond:
+        return Icons.workspace_premium;
+      case AchievementRarity.gold:
+      case AchievementRarity.silver:
+      case AchievementRarity.bronze:
+        return Icons.emoji_events;
+    }
+  }
+
+  Color _trophyColorForRarity(AchievementRarity rarity) {
+    switch (rarity) {
+      case AchievementRarity.bronze:
+        return const Color(0xFFCD7F32);
+      case AchievementRarity.silver:
+        return const Color(0xFFC0C0C0);
+      case AchievementRarity.gold:
+        return const Color(0xFFFFD700);
+      case AchievementRarity.diamond:
+        return const Color(0xFF4FC3F7);
+    }
   }
 
   @override
@@ -47,6 +76,10 @@ class AchievementsScreen extends StatelessWidget {
               final aUnlocked = store.isUnlocked(a.id);
               final bUnlocked = store.isUnlocked(b.id);
               if (aUnlocked != bUnlocked) return aUnlocked ? 1 : -1; // locked first
+
+              final rarityCmp = _rarityRank(b.rarity).compareTo(_rarityRank(a.rarity));
+              if (rarityCmp != 0) return rarityCmp; // diamond -> bronze
+
               return a.thresholdSeconds.compareTo(b.thresholdSeconds);
             });
 
@@ -84,12 +117,12 @@ class AchievementsScreen extends StatelessWidget {
                             height: 44,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(12),
-                              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+                              color: _trophyColorForRarity(def.rarity).withValues(alpha: 0.18),
                             ),
                             alignment: Alignment.center,
                             child: Icon(
-                              _iconForAchievementId(def.id),
-                              color: Theme.of(context).colorScheme.primary,
+                              _trophyIconForRarity(def.rarity),
+                              color: _trophyColorForRarity(def.rarity),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -105,7 +138,7 @@ class AchievementsScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Accumulate ${def.thresholdSeconds} seconds of study time.',
+                                  def.description,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),

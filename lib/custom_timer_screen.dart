@@ -263,10 +263,10 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            _buildPlayPauseButton(context, session, timerManager),
-                            const SizedBox(width: 20),
                             _buildResetButton(context, session, timerManager),
-                            const SizedBox(width: 20),
+                            const SizedBox(width: 26),
+                            _buildPlayPauseButton(context, session, timerManager),
+                            const SizedBox(width: 26),
                             _buildEndSessionButton(context, session, timerManager),
                           ],
                         ),
@@ -728,45 +728,48 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
 
   Widget _buildPlayPauseButton(BuildContext context, TimerSession session, TimerManager timerManager) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+
+    final List<Color> colors = isDarkMode
+        ? <Color>[Colors.tealAccent.shade200, Colors.teal.shade400]
+        : <Color>[Colors.teal.shade500, Colors.teal.shade700];
+
     return Container(
-      width: 70,
-      height: 70,
+      width: 78,
+      height: 78,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: isDarkMode
-              ? (session.isRunning ? [Colors.amber[300]!, Colors.amber[500]!] : [Colors.teal[300]!, Colors.teal[500]!])
-              : (session.isRunning ? [Colors.orange[500]!, Colors.orange[700]!] : [Colors.green[500]!, Colors.green[700]!]),
+          colors: colors,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: (isDarkMode
-                    ? (session.isRunning ? Colors.amber : Colors.teal)
-                    : (session.isRunning ? Colors.orange : Colors.green))
-                .withValues(alpha: 0.4),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
+            color: (isDarkMode ? Colors.tealAccent : Colors.teal).withValues(alpha: isDarkMode ? 0.22 : 0.18),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
-      child: FloatingActionButton(
-        heroTag: 'play_pause',
-        onPressed: () {
-          SoundManager().playButtonClick();
-          if (session.isRunning) {
-            timerManager.pauseSession();
-          } else {
-            _startTimerWithAnimation(timerManager);
-          }
-        },
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        child: Icon(
-          session.isRunning ? Icons.pause : Icons.play_arrow,
-          size: 32,
-          color: Colors.white,
+      child: _ScaleOnPress(
+        pressedScale: 1.06,
+        child: FloatingActionButton(
+          heroTag: 'play_pause',
+          onPressed: () {
+            SoundManager().playButtonClick();
+            if (session.isRunning) {
+              timerManager.pauseSession();
+            } else {
+              _startTimerWithAnimation(timerManager);
+            }
+          },
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: Icon(
+            session.isRunning ? Icons.pause : Icons.play_arrow,
+            size: 34,
+            color: Colors.white,
+          ),
         ),
       ),
     );
@@ -774,25 +777,16 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
 
   Widget _buildResetButton(BuildContext context, TimerSession session, TimerManager timerManager) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+
+    final Color fill = isDarkMode ? Colors.grey.shade800 : Colors.blueGrey.shade100;
+    final Color iconColor = isDarkMode ? Colors.white : Colors.black87;
+
     return Container(
       width: 60,
       height: 60,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDarkMode
-              ? [Colors.cyan[300]!, Colors.cyan[500]!]
-              : [Colors.blue[500]!, Colors.blue[700]!],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: fill,
         shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: (isDarkMode ? Colors.cyan : Colors.blue).withValues(alpha: 0.4),
-            blurRadius: 10,
-            offset: const Offset(0, 5),
-          ),
-        ],
       ),
       child: FloatingActionButton(
         heroTag: 'reset',
@@ -807,7 +801,7 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
         child: Icon(
           Icons.replay,
           size: 26,
-          color: Colors.white,
+          color: iconColor,
         ),
       ),
     );
@@ -815,71 +809,56 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
 
   Widget _buildEndSessionButton(BuildContext context, TimerSession session, TimerManager timerManager) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+
+    final List<Color> colors = isDarkMode
+        ? <Color>[Colors.pink.shade300, Colors.pink.shade500]
+        : <Color>[Colors.pink.shade400, Colors.red.shade600];
+
     return Container(
       width: 60,
       height: 60,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: isDarkMode
-              ? [Colors.pink[300]!, Colors.pink[500]!]
-              : [Colors.red[500]!, Colors.red[700]!],
+          colors: colors,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: (isDarkMode ? Colors.pink : Colors.red).withValues(alpha: 0.4),
-            blurRadius: 10,
+            color: (isDarkMode ? Colors.pink : Colors.red).withValues(alpha: 0.18),
+            blurRadius: 9,
             offset: const Offset(0, 5),
           ),
         ],
       ),
-      child: FloatingActionButton(
-        heroTag: 'end',
-        onPressed: session.elapsedSeconds > 0
-            ? () async {
-                SoundManager().playButtonClick();
+      child: _ScaleOnPress(
+        pressedScale: 0.95,
+        child: FloatingActionButton(
+          heroTag: 'end',
+          onPressed: session.elapsedSeconds > 0
+              ? () async {
+                  SoundManager().playButtonClick();
 
-                final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('End session?'),
-                        content: const Text('This will finalize and save your studied time.'),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(false),
-                            child: const Text('Cancel'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.of(ctx).pop(true),
-                            child: const Text('End'),
-                          ),
-                        ],
-                      ),
-                    ) ??
-                    false;
+                  final minutes = (session.totalSeconds / 60).ceil();
+                  await timerManager.completeSession();
 
-                if (!confirmed) return;
-
-                final minutes = (session.totalSeconds / 60).ceil();
-                await timerManager.completeSession();
-
-                // Create a fresh paused session so this screen does not end up
-                // with a null session and "reload".
-                timerManager.startNewSession(
-                  folderId: widget.folderId,
-                  folderName: widget.folderName,
-                  minutes: minutes,
-                );
-              }
-            : null,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        child: Icon(
-          Icons.check,
-          size: 26,
-          color: Colors.white,
+                  // Create a fresh paused session so this screen does not end up
+                  // with a null session and "reload".
+                  timerManager.startNewSession(
+                    folderId: widget.folderId,
+                    folderName: widget.folderName,
+                    minutes: minutes,
+                  );
+                }
+              : null,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: const Icon(
+            Icons.check,
+            size: 26,
+            color: Colors.white,
+          ),
         ),
       ),
     );
@@ -1708,6 +1687,48 @@ class _TimerConfirmationDialogState extends State<_TimerConfirmationDialog> {
           child: const Text('End & Start New'),
         ),
       ],
+    );
+  }
+}
+
+class _ScaleOnPress extends StatefulWidget {
+  final double pressedScale;
+  final Widget child;
+
+  const _ScaleOnPress({
+    required this.pressedScale,
+    required this.child,
+  });
+
+  @override
+  State<_ScaleOnPress> createState() => _ScaleOnPressState();
+}
+
+class _ScaleOnPressState extends State<_ScaleOnPress> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTapDown: (_) {
+        if (!mounted) return;
+        setState(() => _pressed = true);
+      },
+      onTapCancel: () {
+        if (!mounted) return;
+        setState(() => _pressed = false);
+      },
+      onTapUp: (_) {
+        if (!mounted) return;
+        setState(() => _pressed = false);
+      },
+      child: AnimatedScale(
+        scale: _pressed ? widget.pressedScale : 1.0,
+        duration: const Duration(milliseconds: 90),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
     );
   }
 }

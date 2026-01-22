@@ -1,19 +1,24 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-enum AchievementTier { bronze, silver, gold, diamond }
+enum AchievementRarity { bronze, silver, gold, diamond }
 
 class AchievementDef {
   final String id;
   final int thresholdSeconds;
   final String title;
-  final AchievementTier tier;
+  final String description;
+  final AchievementRarity rarity;
+  final IconData icon;
 
   const AchievementDef({
     required this.id,
     required this.thresholdSeconds,
     required this.title,
-    this.tier = AchievementTier.bronze,
+    required this.description,
+    required this.rarity,
+    required this.icon,
   });
 }
 
@@ -28,25 +33,33 @@ class AchievementsStore extends ChangeNotifier {
       id: achievementIdStudy7Seconds,
       thresholdSeconds: 7,
       title: '7 Seconds Studied',
-      tier: AchievementTier.bronze,
+      description: 'Accumulate 7 seconds of study time.',
+      rarity: AchievementRarity.bronze,
+      icon: Icons.bolt,
     ),
     AchievementDef(
       id: achievementIdStudy10Seconds,
       thresholdSeconds: 10,
       title: '10 Seconds Studied',
-      tier: AchievementTier.bronze,
+      description: 'Accumulate 10 seconds of study time.',
+      rarity: AchievementRarity.silver,
+      icon: Icons.emoji_events,
     ),
     AchievementDef(
       id: achievementIdStudy15Seconds,
       thresholdSeconds: 15,
       title: '15 Seconds Studied',
-      tier: AchievementTier.silver,
+      description: 'Accumulate 15 seconds of study time.',
+      rarity: AchievementRarity.gold,
+      icon: Icons.star,
     ),
     AchievementDef(
       id: achievementIdStudy20Seconds,
       thresholdSeconds: 20,
       title: '20 Seconds Studied',
-      tier: AchievementTier.gold,
+      description: 'Accumulate 20 seconds of study time.',
+      rarity: AchievementRarity.diamond,
+      icon: Icons.timer,
     ),
   ];
 
