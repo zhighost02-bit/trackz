@@ -12,6 +12,7 @@ import 'calendar_screen.dart';
 import 'insight_screen.dart';
 import 'more_screen.dart';
 import 'custom_timer_screen.dart';
+import 'achievements_screen.dart';
 import 'timer_manager.dart';
 import 'theme_provider.dart';
 import 'package:study_tracker/sound/sfx.dart';
@@ -119,27 +120,39 @@ class RootScaffold extends StatefulWidget {
 class _RootScaffoldState extends State<RootScaffold> {
   int _index = 0;
 
+  void _setIndex(int i) {
+    setState(() => _index = i);
+  }
+
   @override
   void dispose() {
     SoundManager().dispose();
     super.dispose();
   }
 
-  final List<Widget> _pages = const [
-    FoldersScreen(),
-    CalendarPlaceholder(),
-    InsightScreen(),
-    MoreScreen(),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final pages = [
+      FoldersScreen(
+        onGoToAchievements: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const AchievementsScreen(),
+            ),
+          );
+        },
+      ),
+      const CalendarPlaceholder(),
+      const InsightScreen(),
+      const MoreScreen(),
+    ];
+
     return Scaffold(
       body: Stack(
         children: [
           IndexedStack(
             index: _index,
-            children: _pages,
+            children: pages,
           ),
           // Floating timer widget - only show when timer is actively running
           Consumer<TimerManager>(
@@ -172,7 +185,7 @@ class _RootScaffoldState extends State<RootScaffold> {
         selectedIndex: _index,
         onDestinationSelected: (i) {
           SoundManager().playButtonClick();
-          setState(() => _index = i);
+          _setIndex(i);
         },
         destinations: const [
           NavigationDestination(
