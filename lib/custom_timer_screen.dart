@@ -7,6 +7,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'timer_manager.dart';
 import 'package:study_tracker/sound/sfx.dart';
 
+enum FocusExitResult {
+  none,
+  goToTimers,
+}
+
 class CustomTimerScreen extends StatefulWidget {
   final String folderName;
   final String folderId;
@@ -203,92 +208,130 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
               children: [
                 // Custom time picker slider section
                 _buildCustomTimePicker(context),
-                // Main circular progress timer
+                // Main circular progress timer with fullscreen button
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Circular progress indicator with timer
-                        AspectRatio(
-                          aspectRatio: 1,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 280, maxHeight: 280),
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                // Track ring + progress arc (CustomPaint)
-                                TweenAnimationBuilder<double>(
-                                  tween: Tween<double>(begin: 0, end: progress),
-                                  duration: const Duration(milliseconds: 900),
-                                  curve: Curves.linear,
-                                  builder: (context, p, _) {
-                                    return CustomPaint(
-                                      painter: TimerProgressPainter(
-                                        progress: p,
-                                        isFinished: isFinished,
-                                        brightness: Theme.of(context).brightness,
-                                      ),
-                                      size: const Size(280, 280),
-                                    );
-                                  },
+                  child: Column(
+                    children: [
+                      // Fullscreen button positioned above timer
+                      GestureDetector(
+                        onTap: _enterFocusMode,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? Colors.grey[700]
+                                : Colors.blue[100],
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: Theme.of(context).brightness == Brightness.dark
+                                  ? Colors.grey[600]!
+                                  : Colors.blue[300]!,
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.fullscreen,
+                                size: 18,
+                                color: Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.white
+                                    : Colors.blue[700],
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Focus Mode',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: Theme.of(context).brightness == Brightness.dark
+                                      ? Colors.white
+                                      : Colors.blue[700],
                                 ),
-                                // Center content (time + subtitle)
-                                AnimatedBuilder(
-                                  animation: _startAnimationController,
-                                  builder: (context, child) {
-                                    return Transform.scale(
-                                      scale: _scaleAnimation.value,
-                                      child: Opacity(
-                                        opacity: session.isRunning ? 1.0 : _opacityAnimation.value,
-                                        child: ScaleTransition(
-                                          scale: Tween<double>(begin: 1.0, end: 1.02).animate(
-                                            CurvedAnimation(
-                                              parent: _breathController,
-                                              curve: Curves.easeInOut,
-                                            ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      // Circular progress indicator with timer
+                      AspectRatio(
+                        aspectRatio: 1,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 280, maxHeight: 280),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              // Track ring + progress arc (CustomPaint)
+                              TweenAnimationBuilder<double>(
+                                tween: Tween<double>(begin: 0, end: progress),
+                                duration: const Duration(milliseconds: 900),
+                                curve: Curves.linear,
+                                builder: (context, p, _) {
+                                  return CustomPaint(
+                                    painter: TimerProgressPainter(
+                                      progress: p,
+                                      isFinished: isFinished,
+                                      brightness: Theme.of(context).brightness,
+                                    ),
+                                    size: const Size(280, 280),
+                                  );
+                                },
+                              ),
+                              // Center content (time + subtitle)
+                              AnimatedBuilder(
+                                animation: _startAnimationController,
+                                builder: (context, child) {
+                                  return Transform.scale(
+                                    scale: _scaleAnimation.value,
+                                    child: Opacity(
+                                      opacity: session.isRunning ? 1.0 : _opacityAnimation.value,
+                                      child: ScaleTransition(
+                                        scale: Tween<double>(begin: 1.0, end: 1.02).animate(
+                                          CurvedAnimation(
+                                            parent: _breathController,
+                                            curve: Curves.easeInOut,
                                           ),
-                                          child: SizedBox(
-                                            width: 200,
-                                            height: 200,
-                                            child: _buildInlineTimePicker(
-                                              context,
-                                              timerManager,
-                                              session.totalSeconds ~/ 60,
-                                              isFinished,
-                                              session.isRunning,
-                                              session.remainingSeconds,
-                                              widget.folderId,
-                                              Theme.of(context).brightness,
-                                            ),
+                                        ),
+                                        child: SizedBox(
+                                          width: 200,
+                                          height: 200,
+                                          child: _buildInlineTimePicker(
+                                            context,
+                                            timerManager,
+                                            session.totalSeconds ~/ 60,
+                                            isFinished,
+                                            session.isRunning,
+                                            session.remainingSeconds,
+                                            widget.folderId,
+                                            Theme.of(context).brightness,
                                           ),
                                         ),
                                       ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 40),
-                        // Control buttons
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _buildResetButton(context, session, timerManager),
-                            const SizedBox(width: 26),
-                            _buildPlayPauseButton(context, session, timerManager),
-                            const SizedBox(width: 26),
-                            _buildEndSessionButton(context, session, timerManager),
-                          ],
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              // (Info footer removed)
+                // Control buttons
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _buildResetButton(context, session, timerManager),
+                    const SizedBox(width: 26),
+                    _buildPlayPauseButton(context, session, timerManager),
+                    const SizedBox(width: 26),
+                    _buildEndSessionButton(context, session, timerManager),
+                  ],
+                ),
               ],
             ),
           );
@@ -296,6 +339,22 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
       ),
     );
   }
+
+  Future<void> _enterFocusMode() async {
+    final result = await Navigator.of(context).push<FocusExitResult>(
+      MaterialPageRoute(
+        builder: (_) => FocusModeScreen(
+          folderId: widget.folderId,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    if (result == FocusExitResult.goToTimers) {
+      Navigator.of(context).pop(FocusExitResult.goToTimers);
+    }
+  }
+
 
   Widget _timePresetButton(BuildContext context, int minutes, String label) {
     return Consumer<TimerManager>(
@@ -1811,6 +1870,347 @@ class TimerProgressPainter extends CustomPainter {
     return oldDelegate.progress != progress ||
         oldDelegate.isFinished != isFinished ||
         oldDelegate.brightness != brightness;
+  }
+}
+
+class FocusModeScreen extends StatefulWidget {
+  final String folderId;
+
+  const FocusModeScreen({
+    super.key,
+    required this.folderId,
+  });
+
+  @override
+  State<FocusModeScreen> createState() => _FocusModeScreenState();
+}
+
+class _FocusModeScreenState extends State<FocusModeScreen> {
+  bool _controlsVisible = true;
+  Timer? _controlsHideTimer;
+  bool _isExiting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      if (!mounted) return;
+      _startControlsAutoHide();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controlsHideTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startControlsAutoHide() {
+    _controlsHideTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _controlsVisible = true);
+
+    _controlsHideTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted || _isExiting) return;
+      setState(() => _controlsVisible = false);
+    });
+  }
+
+  void _toggleControlsVisibility() {
+    if (_isExiting) return;
+    if (_controlsVisible) {
+      _controlsHideTimer?.cancel();
+      setState(() => _controlsVisible = false);
+      return;
+    }
+    _startControlsAutoHide();
+  }
+
+  Future<void> _restoreSystemUi() async {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+    ]);
+  }
+
+  Future<void> _exitFromFocusMode({FocusExitResult result = FocusExitResult.none}) async {
+    if (_isExiting) return;
+    _isExiting = true;
+    _controlsHideTimer?.cancel();
+
+    await _restoreSystemUi();
+    if (!mounted) return;
+    Navigator.of(context).pop(result);
+  }
+
+  Future<void> _endFromFocusMode(TimerManager timerManager) async {
+    if (_isExiting) return;
+    setState(() => _isExiting = true);
+    _controlsHideTimer?.cancel();
+
+    await timerManager.completeSessionForFolder(widget.folderId);
+    await _restoreSystemUi();
+
+    if (!mounted) return;
+    Navigator.of(context).pop(FocusExitResult.goToTimers);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (_, __) {
+        _exitFromFocusMode();
+      },
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0A0A0A),
+        body: Consumer<TimerManager>(
+          builder: (context, timerManager, _) {
+            final session = timerManager.getSessionForFolder(widget.folderId);
+            if (session == null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                _exitFromFocusMode();
+              });
+              return const SizedBox.shrink();
+            }
+
+            final progress =
+                (session.totalSeconds - session.remainingSeconds) / session.totalSeconds;
+            final isFinished = session.remainingSeconds <= 0;
+            if (isFinished && !_isExiting) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                _exitFromFocusMode(result: FocusExitResult.goToTimers);
+              });
+            }
+
+            final hours = session.remainingSeconds ~/ 3600;
+            final minutes = (session.remainingSeconds % 3600) ~/ 60;
+            final seconds = session.remainingSeconds % 60;
+
+            final timeText = hours > 0
+                ? '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}'
+                : '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _toggleControlsVisibility,
+              child: Stack(
+                children: [
+                  SafeArea(
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              height: 5,
+                              color: const Color(0xFF1E1E1E),
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween<double>(
+                                  begin: 0.0,
+                                  end: progress < 0
+                                      ? 0.0
+                                      : (progress > 1.0 ? 1.0 : progress),
+                                ),
+                                duration: const Duration(milliseconds: 250),
+                                curve: Curves.easeOut,
+                                builder: (context, animatedProgress, _) {
+                                  return Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: FractionallySizedBox(
+                                      widthFactor: animatedProgress,
+                                      child: Container(
+                                        color: const Color(0xFF5BA99C),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 24),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  timeText,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 180,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                    letterSpacing: 2,
+                                    shadows: [
+                                      Shadow(
+                                        color: Color(0x80000000),
+                                        offset: Offset(0.0, 2.0),
+                                        blurRadius: 6.0,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              height: 5,
+                              color: const Color(0xFF1E1E1E),
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween<double>(
+                                  begin: 0.0,
+                                  end: progress < 0
+                                      ? 0.0
+                                      : (progress > 1.0 ? 1.0 : progress),
+                                ),
+                                duration: const Duration(milliseconds: 250),
+                                curve: Curves.easeOut,
+                                builder: (context, animatedProgress, _) {
+                                  return Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: FractionallySizedBox(
+                                      widthFactor: animatedProgress,
+                                      child: Container(
+                                        color: const Color(0xFF5BA99C),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    bottom: _controlsVisible ? 40 : -100,
+                    right: 40,
+                    child: AnimatedOpacity(
+                      opacity: _controlsVisible ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          GestureDetector(
+                            onTap: _isExiting
+                                ? null
+                                : () {
+                                    if (session.isRunning) {
+                                      timerManager.pauseSession();
+                                    } else {
+                                      timerManager.startSessionForFolder(widget.folderId);
+                                    }
+                                    _startControlsAutoHide();
+                                  },
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.08),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  width: 1,
+                                ),
+                              ),
+                              child: Icon(
+                                session.isRunning
+                                    ? Icons.pause
+                                    : Icons.play_arrow,
+                                color: Colors.white,
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          GestureDetector(
+                            onTap: _isExiting
+                                ? null
+                                : () => _endFromFocusMode(timerManager),
+                            child: Opacity(
+                              opacity: _isExiting ? 0.5 : 1.0,
+                              child: Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.18),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.stop,
+                                  color: Colors.white,
+                                  size: 22,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    top: _controlsVisible ? 40 : -100,
+                    right: 40,
+                    child: AnimatedOpacity(
+                      opacity: _controlsVisible ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                      child: GestureDetector(
+                        onTap: _isExiting
+                            ? null
+                            : () => _exitFromFocusMode(),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              width: 1,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.close,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 }
 

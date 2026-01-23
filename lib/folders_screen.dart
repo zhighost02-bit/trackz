@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'custom_timer_screen.dart';
@@ -939,165 +940,215 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
   @override
   Widget build(BuildContext context) {
     // This ensures the list won’t overflow with many items.
-    return Scaffold(
-      backgroundColor: Theme.of(context).brightness == Brightness.dark
-          ? const Color(0xFF0F1413)
-          : null,
-      appBar: AppBar(
-        title: Row(
-          children: [
-            InkWell(
-              onTap: _showImportFoldersDialog,
-              borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.download_rounded, size: 20),
-                    const SizedBox(width: 10),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Import folders',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'Start with a template',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context).brightness == Brightness.dark
-                                ? Colors.grey.shade300
-                                : Colors.grey.shade700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final overlayStyle = isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
+    final gradient = isDark
+        ? const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF121816),
+              Color(0xFF0F1413),
+            ],
+          )
+        : LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.blue.shade50,
+              Colors.white,
+            ],
+          );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: gradient,
               ),
             ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'New Folder',
-            onPressed: () => _createRootFolder(context),
-            icon: const Icon(Icons.create_new_folder_outlined),
           ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _createRootFolder(context),
-        icon: const Icon(Icons.add),
-        label: const Text('New Folder'),
-      ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: Theme.of(context).brightness == Brightness.light
-              ? LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.blue.shade50,  // Much lighter blue
-                    Colors.white,
-                  ],
-                )
-                : const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFF121816),
-                      Color(0xFF0F1413),
-                    ],
-                  ),
-        ),
-        child: AnimatedBuilder(
-          animation: tree,
-          builder: (context, _) {
-            final roots = tree.roots;
-            
-            // Calculate total study time across all folders
-            final totalSeconds = roots.fold(0, (sum, root) => sum + tree.subtreeStudySeconds(root.id));
-            final completionPercent = tree.overallCompletionPercent;
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            extendBodyBehindAppBar: true,
+            appBar: AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              surfaceTintColor: Colors.transparent,
+              title: Row(
+                children: [
+                  Builder(
+                    builder: (context) {
+                      final accent = Theme.of(context).colorScheme.primary;
+                      final radius = BorderRadius.circular(12);
+                      final bg = accent.withValues(alpha: isDark ? 0.18 : 0.10);
 
-            return Column(
-              children: [
-                // Summary cards row (Total + Achievements)
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: SizedBox(
-                    height: 92,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: _SummaryCard(
-                            icon: Icons.timer_outlined,
-                            title: 'Total',
-                            titleSuffix: '• $completionPercent%',
-                            value: _formatSeconds(totalSeconds),
+                      return Material(
+                        color: bg,
+                        borderRadius: radius,
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: _showImportFoldersDialog,
+                          borderRadius: radius,
+                          splashColor: accent.withValues(alpha: 0.18),
+                          highlightColor: accent.withValues(alpha: 0.08),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 6,
+                              horizontal: 10,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.download_rounded, size: 20, color: accent),
+                                const SizedBox(width: 10),
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Import folders',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            color: accent,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                    ),
+                                    Text(
+                                      'Start with a template',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: accent.withValues(
+                                              alpha: isDark ? 0.80 : 0.75,
+                                            ),
+                                            fontWeight: FontWeight.w400,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 92,
-                          height: 92,
-                          child: _SummaryCard(
-                            icon: Icons.emoji_events_outlined,
-                            title: '',
-                            value: '',
-                            iconOnly: true,
-                            onTap: widget.onGoToAchievements,
-                          ),
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
+                ],
+              ),
+              actions: [
+                IconButton(
+                  tooltip: 'New Folder',
+                  onPressed: () => _createRootFolder(context),
+                  icon: const Icon(Icons.create_new_folder_outlined),
                 ),
-                if (roots.isEmpty)
-                  Expanded(
-                    child: Center(
-                      child: Padding(
+              ],
+            ),
+            floatingActionButton: FloatingActionButton.extended(
+              onPressed: () => _createRootFolder(context),
+              icon: const Icon(Icons.add),
+              label: const Text('New Folder'),
+            ),
+            body: Padding(
+              padding: EdgeInsets.only(
+                top: MediaQuery.of(context).padding.top + kToolbarHeight,
+              ),
+              child: AnimatedBuilder(
+                animation: tree,
+                builder: (context, _) {
+                  final roots = tree.roots;
+
+                  // Calculate total study time across all folders
+                  final totalSeconds = roots.fold(
+                      0, (sum, root) => sum + tree.subtreeStudySeconds(root.id));
+                  final completionPercent = tree.overallCompletionPercent;
+
+                  return Column(
+                    children: [
+                      // Summary cards row (Total + Achievements)
+                      Padding(
                         padding: const EdgeInsets.all(16),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 420),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                        child: SizedBox(
+                          height: 92,
+                          child: Row(
                             children: [
-                              const Icon(Icons.folder_open, size: 48),
-                              const SizedBox(height: 12),
-                              const Text(
-                                'No folders yet.',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                              Expanded(
+                                flex: 2,
+                                child: _SummaryCard(
+                                  icon: Icons.timer_outlined,
+                                  title: 'Total',
+                                  titleSuffix: '• $completionPercent%',
+                                  value: _formatSeconds(totalSeconds),
+                                ),
                               ),
-                              const SizedBox(height: 8),
-                              const Text(
-                                'Create a main folder, then long-press it to add subfolders.',
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 12),
-                              ElevatedButton.icon(
-                                onPressed: () => _createRootFolder(context),
-                                icon: const Icon(Icons.add),
-                                label: const Text('Create Folder'),
+                              const SizedBox(width: 12),
+                              SizedBox(
+                                width: 92,
+                                height: 92,
+                                child: _SummaryCard(
+                                  icon: Icons.emoji_events_outlined,
+                                  title: '',
+                                  value: '',
+                                  iconOnly: true,
+                                  onTap: widget.onGoToAchievements,
+                                ),
                               ),
                             ],
                           ),
                         ),
                       ),
-                    ),
-                  )
-                else
-                  // Folder list
-                  Expanded(child: _buildTreeList(context)),
-              ],
-            );
-          },
-        ),
+                      if (roots.isEmpty)
+                        Expanded(
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 420),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.folder_open, size: 48),
+                                    const SizedBox(height: 12),
+                                    const Text(
+                                      'No folders yet.',
+                                      style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    const Text(
+                                      'Create a main folder, then long-press it to add subfolders.',
+                                      textAlign: TextAlign.center,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    ElevatedButton.icon(
+                                      onPressed: () => _createRootFolder(context),
+                                      icon: const Icon(Icons.add),
+                                      label: const Text('Create Folder'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        // Folder list
+                        Expanded(child: _buildTreeList(context)),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1227,6 +1278,10 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
         ),
       ),
     );
+
+    if (result == FocusExitResult.goToTimers) {
+      return;
+    }
 
     int seconds = 0;
 
