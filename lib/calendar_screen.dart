@@ -148,14 +148,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
               _selectedDate.month,
             ),
             builder: (context, snapshot) {
-              final studyByDay = snapshot.data ?? {};
-              final firstDayOfMonth =
-                  DateTime(_selectedDate.year, _selectedDate.month, 1);
-              final lastDayOfMonth = DateTime(
-                _selectedDate.year,
-                _selectedDate.month + 1,
-                0,
-              );
+              final dailySeconds = snapshot.data ?? <int, int>{};
+              debugPrint('[CalendarScreen] watchStudyTimeByDayInMonth for ${_selectedDate.year}-${_selectedDate.month}: $dailySeconds');
+              return _buildCalendarGrid(dailySeconds);
+            },
+          ),
+          // Rest of the code remains the same
+        ],
+      ),
+    );
+  }
 
               final daysInMonth = lastDayOfMonth.day;
               final firstWeekday = firstDayOfMonth.weekday % 7; // 0 = Sunday

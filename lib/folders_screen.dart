@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'custom_timer_screen.dart';
 import 'timer_manager.dart';
@@ -396,6 +397,18 @@ class _DoneCounts {
   const _DoneCounts({required this.done, required this.total});
 }
 
+class _StreakInfo {
+  final int streakDays;
+  final int todaySeconds;
+  final int thresholdSeconds;
+
+  const _StreakInfo({
+    required this.streakDays,
+    required this.todaySeconds,
+    required this.thresholdSeconds,
+  });
+}
+
 /// ------------------------------
 /// UI: FOLDERS SCREEN
 /// ------------------------------
@@ -423,6 +436,9 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
   bool _isAchievementToastShowing = false;
   static const int _maxQueuedAchievementToasts = 6;
 
+  final ValueNotifier<int> _streakTick = ValueNotifier<int>(0);
+  static const int _streakThresholdSeconds = 600;
+
   @override
   void initState() {
     super.initState();
@@ -438,6 +454,9 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
             _enqueueAchievementToast(newlyUnlocked);
           });
           tree.addStudySeconds(folderId, seconds);
+
+          // Refresh AppBar badge/icon and any open streak dialog.
+          _streakTick.value = _streakTick.value + 1;
         }
       };
     });
@@ -934,7 +953,130 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
     _ticker?.cancel();
     _treeScrollController.dispose();
     tree.dispose();
+    _streakTick.dispose();
+
     super.dispose();
+  }
+
+  String _dayKey(DateTime d) {
+    final yyyy = d.year.toString().padLeft(4, '0');
+    final mm = d.month.toString().padLeft(2, '0');
+    final dd = d.day.toString().padLeft(2, '0');
+    return 'daily_study_${yyyy}-${mm}-${dd}';
+  }
+
+  Future<_StreakInfo> _loadStreakInfo() async {
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    int todaySeconds = prefs.getInt(_dayKey(today)) ?? 0;
+
+    int streak = 0;
+    DateTime cursor = today;
+    if ((prefs.getInt(_dayKey(cursor)) ?? 0) < _streakThresholdSeconds) {
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+
+    while ((prefs.getInt(_dayKey(cursor)) ?? 0) >= _streakThresholdSeconds) {
+      streak++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+
+    return _StreakInfo(
+      streakDays: streak,
+      todaySeconds: todaySeconds,
+      thresholdSeconds: _streakThresholdSeconds,
+    );
+  }
+
+  void _showStreakDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Streak'),
+          content: ValueListenableBuilder<int>(
+            valueListenable: _streakTick,
+            builder: (context, _, __) {
+              return FutureBuilder<_StreakInfo>(
+                future: _loadStreakInfo(),
+                builder: (context, snapshot) {
+                  final info = snapshot.data;
+                  if (info == null) {
+                    return const SizedBox(
+                      height: 64,
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+
+                  final minutes = (info.todaySeconds / 60).floor();
+                  final seconds = info.todaySeconds % 60;
+                  final progress =
+                      (info.todaySeconds / info.thresholdSeconds).clamp(0.0, 1.0).toDouble();
+
+                  final metToday = info.todaySeconds >= info.thresholdSeconds;
+
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${info.streakDays} day${info.streakDays == 1 ? '' : 's'}',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          if (metToday)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Icon(
+                                Icons.check_circle,
+                                color: Colors.green,
+                                size: 20,
+                              ),
+                            ),
+                          Text(
+                            metToday
+                                ? 'Today: 10m/10m'
+                                : 'Today: ${minutes}m ${seconds}s / 10m',
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                  color: metToday ? Colors.green : null,
+                                ),
+                          ),
+                        ],
+                      ),
+                      if (!metToday) ...[
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 10,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'A day counts when you study at least 10 minutes total (multiple sessions add up).',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              );
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -981,73 +1123,98 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
               surfaceTintColor: Colors.transparent,
               title: Row(
                 children: [
-                  Builder(
-                    builder: (context) {
-                      final accent = Theme.of(context).colorScheme.primary;
-                      final radius = BorderRadius.circular(12);
-                      final bg = accent.withValues(alpha: isDark ? 0.18 : 0.10);
-
-                      return Material(
-                        color: bg,
-                        borderRadius: radius,
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: _showImportFoldersDialog,
-                          borderRadius: radius,
-                          splashColor: accent.withValues(alpha: 0.18),
-                          highlightColor: accent.withValues(alpha: 0.08),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 6,
-                              horizontal: 10,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.download_rounded, size: 20, color: accent),
-                                const SizedBox(width: 10),
-                                Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Import folders',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            color: accent,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                    ),
-                                    Text(
-                                      'Start with a template',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: accent.withValues(
-                                              alpha: isDark ? 0.80 : 0.75,
-                                            ),
-                                            fontWeight: FontWeight.w400,
-                                          ),
-                                    ),
-                                  ],
+                  InkWell(
+                    onTap: _showImportFoldersDialog,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.download_rounded, size: 20),
+                          const SizedBox(width: 10),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Import folders',
+                                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
                                 ),
-                              ],
-                            ),
+                              ),
+                              Text(
+                                'Start with a template',
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: isDark
+                                      ? Colors.grey.shade300
+                                      : Colors.grey.shade700,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      );
-                    },
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
               actions: [
-                IconButton(
-                  tooltip: 'New Folder',
-                  onPressed: () => _createRootFolder(context),
-                  icon: const Icon(Icons.create_new_folder_outlined),
+                ValueListenableBuilder<int>(
+                  valueListenable: _streakTick,
+                  builder: (context, _, __) {
+                    return FutureBuilder<_StreakInfo>(
+                      future: _loadStreakInfo(),
+                      builder: (context, snapshot) {
+                        final info = snapshot.data;
+                        final reachedToday =
+                            info != null && info.todaySeconds >= info.thresholdSeconds;
+
+                        final iconColor = reachedToday
+                            ? const Color(0xFFFF7A00)
+                            : Theme.of(context).iconTheme.color;
+
+                        return Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            IconButton(
+                              tooltip: 'Streak',
+                              onPressed: _showStreakDialog,
+                              icon: Icon(
+                                Icons.local_fire_department_outlined,
+                                color: iconColor,
+                              ),
+                            ),
+                            if (info != null && info.streakDays > 0)
+                              Positioned(
+                                right: 4,
+                                top: 4,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: reachedToday
+                                        ? const Color(0xFFFF7A00)
+                                        : Theme.of(context).colorScheme.primary,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '${info.streakDays}',
+                                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 10,
+                                        ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    );
+                  },
                 ),
               ],
             ),

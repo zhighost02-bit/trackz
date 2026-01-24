@@ -2,9 +2,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
 import 'package:flutter/widgets.dart';
 import 'foreground_task.dart';
+import 'data/app_db.dart';
 
 class TimerSession {
   final String folderId;
@@ -83,6 +85,23 @@ class TimerManager extends ChangeNotifier {
 
   TimerManager() {
     _loadConfirmationSetting();
+  }
+
+  String _dayKey(DateTime d) {
+    final yyyy = d.year.toString().padLeft(4, '0');
+    final mm = d.month.toString().padLeft(2, '0');
+    final dd = d.day.toString().padLeft(2, '0');
+    return 'daily_study_${yyyy}-${mm}-${dd}';
+  }
+
+  Future<void> _recordDailyStudySeconds(int seconds) async {
+    if (seconds <= 0) return;
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final key = _dayKey(today);
+    final current = prefs.getInt(key) ?? 0;
+    await prefs.setInt(key, current + seconds);
   }
 
   Future<void> _loadConfirmationSetting() async {
@@ -350,6 +369,12 @@ class TimerManager extends ChangeNotifier {
     final elapsedSeconds = session.elapsedSeconds;
     if (elapsedSeconds > 0) {
       _addElapsedTimeToFolder(folderId, elapsedSeconds);
+      // Save session to database for calendar sync
+      await _saveSessionToDatabase(
+        folderId,
+        session.startTime,
+        session.startTime.add(Duration(seconds: elapsedSeconds)),
+      );
     }
 
     // If this is the currently active session, stop any foreground/notification.
@@ -378,6 +403,12 @@ class TimerManager extends ChangeNotifier {
     final elapsedSeconds = session.elapsedSeconds;
     if (elapsedSeconds > 0) {
       _addElapsedTimeToFolder(session.folderId, elapsedSeconds);
+      // Save checkpointed chunk to database for calendar sync
+      _saveSessionToDatabase(
+        session.folderId,
+        session.startTime,
+        session.startTime.add(Duration(seconds: elapsedSeconds)),
+      );
     }
 
     // Make remaining time the new total so future elapsed doesn't double-count
@@ -392,8 +423,26 @@ class TimerManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _saveSessionToDatabase(String folderId, DateTime startTime, DateTime endTime) async {
+    final folderIdInt = int.tryParse(folderId);
+    if (folderIdInt == null) {
+      debugPrint('[TimerManager] _saveSessionToDatabase: invalid folderId: $folderId');
+      return;
+    }
+    try {
+      await appDb.addSession(
+        folderId: folderIdInt,
+        startAt: startTime,
+        endAt: endTime,
+      );
+      debugPrint('[TimerManager] _saveSessionToDatabase: saved session folderId=$folderIdInt start=$startTime end=$endTime');
+    } catch (e) {
+      debugPrint('[TimerManager] _saveSessionToDatabase: error saving session: $e');
+    }
+  }
+
   void _addElapsedTimeToFolder(String folderId, int seconds) {
-    // Use callback to notify folder controller about time update
+    _recordDailyStudySeconds(seconds);
     onFolderTimeUpdate?.call(folderId, seconds);
   }
 
