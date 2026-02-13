@@ -2,14 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
 import 'package:flutter/widgets.dart';
 import 'foreground_task.dart';
 import 'data/app_db.dart';
 
 class TimerSession {
-  final String folderId;
+  final int folderId;
   final String folderName;
   int totalSeconds;
   final DateTime startTime;
@@ -70,14 +69,14 @@ class TimerSession {
 }
 
 class TimerManager extends ChangeNotifier {
-  final Map<String, TimerSession> _folderSessions = {};
+  final Map<int, TimerSession> _folderSessions = {};
   TimerSession? _currentActiveSession;
   bool _showConfirmation = true;
   DateTime? _timerStartTime;
   int _lastElapsedSeconds = 0;
   
   // Callback to notify when folder time should be updated
-  void Function(String folderId, int seconds)? onFolderTimeUpdate;
+  void Function(int folderId, int seconds)? onFolderTimeUpdate;
 
   TimerSession? get currentSession => _currentActiveSession;
   bool get showConfirmation => _showConfirmation;
@@ -87,21 +86,24 @@ class TimerManager extends ChangeNotifier {
     _loadConfirmationSetting();
   }
 
-  String _dayKey(DateTime d) {
-    final yyyy = d.year.toString().padLeft(4, '0');
-    final mm = d.month.toString().padLeft(2, '0');
-    final dd = d.day.toString().padLeft(2, '0');
-    return 'daily_study_${yyyy}-${mm}-${dd}';
-  }
-
-  Future<void> _recordDailyStudySeconds(int seconds) async {
+  Future<void> _persistStudySessionChunk({
+    required int folderId,
+    required int seconds,
+  }) async {
     if (seconds <= 0) return;
-    final prefs = await SharedPreferences.getInstance();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final key = _dayKey(today);
-    final current = prefs.getInt(key) ?? 0;
-    await prefs.setInt(key, current + seconds);
+
+    final endAt = DateTime.now();
+    final startAt = endAt.subtract(Duration(seconds: seconds));
+
+    try {
+      await appDb.addSession(
+        folderId: folderId,
+        startAt: startAt,
+        endAt: endAt,
+      );
+    } catch (_) {
+      // ignore failures to avoid breaking the timer UX
+    }
   }
 
   Future<void> _loadConfirmationSetting() async {
@@ -111,10 +113,10 @@ class TimerManager extends ChangeNotifier {
   }
 
   // Get session for a specific folder
-  TimerSession? getSessionForFolder(String folderId) => _folderSessions[folderId];
+  TimerSession? getSessionForFolder(int folderId) => _folderSessions[folderId];
 
   void startNewSession({
-    required String folderId,
+    required int folderId,
     required String folderName,
     required int minutes,
   }) {
@@ -164,6 +166,16 @@ class TimerManager extends ChangeNotifier {
   void pauseSession() {
     final session = _currentActiveSession;
     if (session == null) return;
+
+    final elapsedSeconds = session.elapsedSeconds;
+    if (elapsedSeconds > 0) {
+      _addElapsedTimeToFolder(session.folderId, elapsedSeconds);
+
+      // Robust model: commit a chunk at pause, then treat the remaining time
+      // as a fresh session on resume.
+      session.totalSeconds = session.remainingSeconds;
+      _lastElapsedSeconds = 0;
+    }
 
     session.pause();
     _stopForegroundTask();
@@ -219,7 +231,7 @@ class TimerManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateSessionDuration(String folderId, int newMinutes) {
+  void updateSessionDuration(int folderId, int newMinutes) {
     final session = _folderSessions[folderId];
     if (session != null) {
       final newTotalSeconds = newMinutes * 60;
@@ -238,7 +250,7 @@ class TimerManager extends ChangeNotifier {
   }
 
   // Start session for a specific folder
-  void startSessionForFolder(String folderId) {
+  void startSessionForFolder(int folderId) {
     final session = _folderSessions[folderId];
     if (session != null && !session.isRunning) {
       // Stop any currently running timer
@@ -359,7 +371,7 @@ class TimerManager extends ChangeNotifier {
     await completeSessionForFolder(session.folderId);
   }
 
-  Future<void> completeSessionForFolder(String folderId) async {
+  Future<void> completeSessionForFolder(int folderId) async {
     final session = _folderSessions[folderId];
     if (session == null) {
       notifyListeners();
@@ -369,12 +381,6 @@ class TimerManager extends ChangeNotifier {
     final elapsedSeconds = session.elapsedSeconds;
     if (elapsedSeconds > 0) {
       _addElapsedTimeToFolder(folderId, elapsedSeconds);
-      // Save session to database for calendar sync
-      await _saveSessionToDatabase(
-        folderId,
-        session.startTime,
-        session.startTime.add(Duration(seconds: elapsedSeconds)),
-      );
     }
 
     // If this is the currently active session, stop any foreground/notification.
@@ -403,12 +409,6 @@ class TimerManager extends ChangeNotifier {
     final elapsedSeconds = session.elapsedSeconds;
     if (elapsedSeconds > 0) {
       _addElapsedTimeToFolder(session.folderId, elapsedSeconds);
-      // Save checkpointed chunk to database for calendar sync
-      _saveSessionToDatabase(
-        session.folderId,
-        session.startTime,
-        session.startTime.add(Duration(seconds: elapsedSeconds)),
-      );
     }
 
     // Make remaining time the new total so future elapsed doesn't double-count
@@ -423,26 +423,9 @@ class TimerManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _saveSessionToDatabase(String folderId, DateTime startTime, DateTime endTime) async {
-    final folderIdInt = int.tryParse(folderId);
-    if (folderIdInt == null) {
-      debugPrint('[TimerManager] _saveSessionToDatabase: invalid folderId: $folderId');
-      return;
-    }
-    try {
-      await appDb.addSession(
-        folderId: folderIdInt,
-        startAt: startTime,
-        endAt: endTime,
-      );
-      debugPrint('[TimerManager] _saveSessionToDatabase: saved session folderId=$folderIdInt start=$startTime end=$endTime');
-    } catch (e) {
-      debugPrint('[TimerManager] _saveSessionToDatabase: error saving session: $e');
-    }
-  }
-
-  void _addElapsedTimeToFolder(String folderId, int seconds) {
-    _recordDailyStudySeconds(seconds);
+  void _addElapsedTimeToFolder(int folderId, int seconds) {
+    // Use callback to notify folder controller about time update
+    _persistStudySessionChunk(folderId: folderId, seconds: seconds);
     onFolderTimeUpdate?.call(folderId, seconds);
   }
 

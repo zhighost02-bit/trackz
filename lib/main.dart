@@ -9,7 +9,7 @@ import 'package:provider/provider.dart';
 
 import 'folders_screen.dart';
 import 'calendar_screen.dart';
-import 'insight_screen.dart';
+import 'quiz_screen.dart';
 import 'more_screen.dart';
 import 'custom_timer_screen.dart';
 import 'achievements_screen.dart';
@@ -143,7 +143,7 @@ class _RootScaffoldState extends State<RootScaffold> {
         },
       ),
       const CalendarPlaceholder(),
-      const InsightScreen(),
+      const QuizScreen(),
       const MoreScreen(),
     ];
 
@@ -199,9 +199,9 @@ class _RootScaffoldState extends State<RootScaffold> {
             label: 'Calendar',
           ),
           NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights),
-            label: 'Insights',
+            icon: Icon(Icons.quiz_outlined),
+            selectedIcon: Icon(Icons.quiz),
+            label: 'Quiz',
           ),
           NavigationDestination(
             icon: Icon(Icons.more_horiz_outlined),

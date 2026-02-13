@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'data/app_db.dart';
+import 'data/calendar_repository.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -11,11 +12,13 @@ class CalendarScreen extends StatefulWidget {
 class _CalendarScreenState extends State<CalendarScreen> {
   late DateTime _selectedDate;
   int _viewMode = 0; // 0: Month, 1: Week, 2: Day
+  late final CalendarRepository _calendarRepository;
 
   @override
   void initState() {
     super.initState();
     _selectedDate = DateTime.now();
+    _calendarRepository = CalendarRepository(appDb);
   }
 
   String _formatSeconds(int totalSeconds) {
@@ -143,21 +146,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
           const SizedBox(height: 8),
           // Calendar grid
           StreamBuilder<Map<int, int>>(
-            stream: appDb.watchStudyTimeByDayInMonth(
+            stream: _calendarRepository.watchTotalsByDayInMonth(
               _selectedDate.year,
               _selectedDate.month,
             ),
             builder: (context, snapshot) {
-              final dailySeconds = snapshot.data ?? <int, int>{};
-              debugPrint('[CalendarScreen] watchStudyTimeByDayInMonth for ${_selectedDate.year}-${_selectedDate.month}: $dailySeconds');
-              return _buildCalendarGrid(dailySeconds);
-            },
-          ),
-          // Rest of the code remains the same
-        ],
-      ),
-    );
-  }
+              final studyByDay = snapshot.data ?? {};
+              final firstDayOfMonth =
+                  DateTime(_selectedDate.year, _selectedDate.month, 1);
+              final lastDayOfMonth = DateTime(
+                _selectedDate.year,
+                _selectedDate.month + 1,
+                0,
+              );
 
               final daysInMonth = lastDayOfMonth.day;
               final firstWeekday = firstDayOfMonth.weekday % 7; // 0 = Sunday
@@ -270,17 +271,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
         now.subtract(Duration(days: now.weekday % 7)); // Start on Sunday
     final endOfWeek = startOfWeek.add(const Duration(days: 7));
 
-    return StreamBuilder<List<StudySession>>(
-      stream: appDb.watchSessionsInRange(startOfWeek, endOfWeek),
+    return StreamBuilder<Map<DateTime, int>>(
+      stream: _calendarRepository.watchTotalsPerDay(start: startOfWeek, end: endOfWeek),
       builder: (context, snapshot) {
-        final sessions = snapshot.data ?? [];
-
-        // Group sessions by day
-        final sessionsByDay = <int, int>{};
-        for (var session in sessions) {
-          final day = session.startAt.day;
-          sessionsByDay[day] = (sessionsByDay[day] ?? 0) + session.durationSeconds;
-        }
+        final totalsByDay = snapshot.data ?? {};
 
         return SingleChildScrollView(
           padding: const EdgeInsets.all(12),
@@ -296,7 +290,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               // Days of week
               ...List.generate(7, (i) {
                 final date = startOfWeek.add(Duration(days: i));
-                final seconds = sessionsByDay[date.day] ?? 0;
+                final seconds = totalsByDay[DateTime(date.year, date.month, date.day)] ?? 0;
                 final isToday = date.day == DateTime.now().day &&
                     date.month == DateTime.now().month &&
                     date.year == DateTime.now().year;
@@ -345,7 +339,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   // ===== DAY VIEW =====
   Widget _buildDayView() {
     return StreamBuilder<int>(
-      stream: appDb.watchStudyTimeForDate(_selectedDate),
+      stream: _calendarRepository.watchTotalSecondsForDate(_selectedDate),
       builder: (context, snapshot) {
         final totalSeconds = snapshot.data ?? 0;
 
@@ -429,11 +423,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               const SizedBox(height: 32),
               // Sessions list
               StreamBuilder<List<StudySession>>(
-                stream: appDb.watchSessionsInRange(
-                  DateTime(_selectedDate.year, _selectedDate.month,
-                      _selectedDate.day),
-                  _selectedDate.add(const Duration(days: 1)),
-                ),
+                stream: _calendarRepository.watchSessionsForDay(_selectedDate),
                 builder: (context, snapshot) {
                   final sessions = snapshot.data ?? [];
                   if (sessions.isEmpty) {

@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+import '../quiz_import_parser.dart' as parser;
 
 part 'app_db.g.dart';
 
@@ -33,7 +36,29 @@ class ActiveTimer extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Folders, StudySessions, ActiveTimer])
+class QuizSections extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get title => text()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class Quizzes extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get sectionId => integer().references(QuizSections, #id, onDelete: KeyAction.cascade)();
+  TextColumn get title => text()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class Questions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get quizId => integer().references(Quizzes, #id, onDelete: KeyAction.cascade)();
+  TextColumn get prompt => text()();
+  TextColumn get optionsJson => text()(); // JSON list of strings
+  IntColumn get correctIndex => integer()();
+  TextColumn get explanation => text()();
+}
+
+@DriftDatabase(tables: [Folders, StudySessions, ActiveTimer, QuizSections, Quizzes, Questions])
 class AppDb extends _$AppDb {
   AppDb() : super(LazyDatabase(() async {
         final dbFolder = await getApplicationDocumentsDirectory();
@@ -42,11 +67,14 @@ class AppDb extends _$AppDb {
       }));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration {
     return MigrationStrategy(
+      onCreate: (m) async {
+        await m.createAll();
+      },
       onUpgrade: (m, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           // Add parentId column to folders table for subfolder support
@@ -57,6 +85,11 @@ class AppDb extends _$AppDb {
           await m.issueCustomQuery(
             'ALTER TABLE folders ADD COLUMN sort_index INTEGER NOT NULL DEFAULT 0',
           );
+        }
+        if (oldVersion < 4) {
+          await m.createTable(quizSections);
+          await m.createTable(quizzes);
+          await m.createTable(questions);
         }
       },
     );
@@ -285,9 +318,90 @@ class AppDb extends _$AppDb {
   // Get all sessions for a date range (for week view)
   Stream<List<StudySession>> watchSessionsInRange(DateTime start, DateTime end) {
     return (select(studySessions)
-          ..where((s) => s.startAt.isBetweenValues(start, end))
+          ..where((s) => s.startAt.isSmallerThanValue(end) & s.endAt.isBiggerThanValue(start))
           ..orderBy([(t) => OrderingTerm.asc(t.startAt)]))
         .watch();
+  }
+
+  Future<List<StudySession>> getSessionsInRange(DateTime start, DateTime end) {
+    return (select(studySessions)
+          ..where((s) => s.startAt.isSmallerThanValue(end) & s.endAt.isBiggerThanValue(start))
+          ..orderBy([(t) => OrderingTerm.asc(t.startAt)]))
+        .get();
+  }
+
+  // --- Quiz Sections ---
+  Future<int> createSection(String title) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Section title cannot be empty');
+    }
+    return into(quizSections).insert(QuizSectionsCompanion.insert(title: trimmed));
+  }
+
+  Stream<List<QuizSection>> getSections() {
+    return (select(quizSections)..orderBy([(t) => OrderingTerm.asc(t.createdAt)])).watch();
+  }
+
+  Stream<List<QuizSectionWithCount>> getSectionsWithQuizCount() {
+    final quizCount = quizzes.id.count();
+    final q = selectOnly(quizSections).join([
+      leftOuterJoin(quizzes, quizzes.sectionId.equalsExp(quizSections.id)),
+    ])
+      ..addColumns([quizSections.id, quizSections.title, quizCount])
+      ..groupBy([quizSections.id]);
+    return q.watch().map((rows) => rows.map((row) => QuizSectionWithCount(
+          id: row.read(quizSections.id)!,
+          title: row.read(quizSections.title)!,
+          quizCount: row.read(quizCount) ?? 0,
+        )).toList());
+  }
+
+  // --- Quizzes ---
+  Future<int> createQuiz(int sectionId, String title) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Quiz title cannot be empty');
+    }
+    return into(quizzes).insert(QuizzesCompanion.insert(
+      sectionId: sectionId,
+      title: trimmed,
+    ));
+  }
+
+  Stream<List<Quizze>> getQuizzesBySection(int sectionId) {
+    return (select(quizzes)
+          ..where((q) => q.sectionId.equals(sectionId))
+          ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
+        .watch();
+  }
+
+  // --- Questions ---
+  Future<void> insertQuestions(int quizId, List<parser.Question> questions) async {
+    for (final q in questions) {
+      await into(this.questions).insert(QuestionsCompanion.insert(
+        quizId: quizId,
+        prompt: q.prompt,
+        optionsJson: jsonEncode(q.options),
+        correctIndex: q.correctIndex,
+        explanation: q.explanation,
+      ));
+    }
+  }
+
+  Stream<List<parser.Question>> getQuestionsByQuiz(int quizId) {
+    return (select(questions)
+          ..where((q) => q.quizId.equals(quizId))
+          ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+        .watch()
+        .map((rows) => rows
+            .map((row) => parser.Question(
+                  prompt: row.prompt,
+                  options: List<String>.from(jsonDecode(row.optionsJson) as List),
+                  correctIndex: row.correctIndex,
+                  explanation: row.explanation,
+                ))
+            .toList());
   }
 }
 
@@ -301,5 +415,16 @@ class ActiveTimerWithFolder {
   });
 }
 
+class QuizSectionWithCount {
+  final int id;
+  final String title;
+  final int quizCount;
+
+  const QuizSectionWithCount({
+    required this.id,
+    required this.title,
+    required this.quizCount,
+  });
+}
+
 final appDb = AppDb();
-    

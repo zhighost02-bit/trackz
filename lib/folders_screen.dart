@@ -2,9 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'custom_timer_screen.dart';
+import 'data/app_db.dart';
 import 'timer_manager.dart';
 import 'todo_list_screen.dart';
 import 'achievements_store.dart';
@@ -14,9 +14,9 @@ import 'folder_templates.dart';
 /// DATA MODEL
 /// ------------------------------
 class FolderNode {
-  final String id;
+  final int id;
   String name;
-  String? parentId;
+  int? parentId;
 
   bool isDone;
   int studiedSeconds; // direct time recorded on THIS folder (children handled by subtree sum)
@@ -31,7 +31,7 @@ class FolderNode {
     this.isDone = false,
     this.studiedSeconds = 0,
     this.order = 0,
-    this.isExpanded = true,
+    this.isExpanded = false,
   });
 }
 
@@ -39,8 +39,14 @@ class FolderNode {
 /// CONTROLLER / STATE
 /// ------------------------------
 class FolderTreeController extends ChangeNotifier {
-  final Map<String, FolderNode> _nodes = {}; // id -> node
-  int _idCounter = 0;
+  final Map<int, FolderNode> _nodes = {}; // id -> node
+
+  bool _childrenCacheDirty = true;
+  final Map<int?, List<FolderNode>> _childrenCache = {};
+
+  bool _metricsCacheDirty = true;
+  final Map<int, int> _subtreeSecondsCache = {};
+  final Map<int, double> _progressCache = {};
 
   /// Root nodes have parentId == null
   List<FolderNode> get roots => _childrenOf(null);
@@ -55,36 +61,32 @@ class FolderTreeController extends ChangeNotifier {
     return ((completedFolderCount / total) * 100).round();
   }
 
-  FolderNode? getById(String id) => _nodes[id];
+  FolderNode? getById(int id) => _nodes[id];
 
-  /// Create a main folder
-  FolderNode createRoot(String name) {
-    final node = FolderNode(
-      id: _nextId(),
-      name: name.trim().isEmpty ? 'New Folder' : name.trim(),
-      parentId: null,
-      order: roots.length,
-    );
-    _nodes[node.id] = node;
+  void setFromDb(List<Folder> folders) {
+    final previous = Map<int, FolderNode>.from(_nodes);
+    _nodes.clear();
+
+    for (final f in folders) {
+      final prev = previous[f.id];
+      _nodes[f.id] = FolderNode(
+        id: f.id,
+        name: f.name,
+        parentId: f.parentId,
+        studiedSeconds: prev?.studiedSeconds ?? 0,
+        isDone: prev?.isDone ?? false,
+        isExpanded: prev?.isExpanded ?? false,
+        order: f.sortIndex,
+      );
+    }
+
+    _childrenCacheDirty = true;
+    _metricsCacheDirty = true;
+
     notifyListeners();
-    return node;
   }
 
-  /// Create a subfolder under any node
-  FolderNode createChild(String parentId, String name) {
-    final siblings = _childrenOf(parentId);
-    final node = FolderNode(
-      id: _nextId(),
-      name: name.trim().isEmpty ? 'New Folder' : name.trim(),
-      parentId: parentId,
-      order: siblings.length,
-    );
-    _nodes[node.id] = node;
-    notifyListeners();
-    return node;
-  }
-
-  void rename(String id, String newName) {
+  void rename(int id, String newName) {
     final n = _nodes[id];
     if (n == null) return;
     final t = newName.trim();
@@ -93,14 +95,14 @@ class FolderTreeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleExpanded(String id) {
+  void toggleExpanded(int id) {
     final n = _nodes[id];
     if (n == null) return;
     n.isExpanded = !n.isExpanded;
     notifyListeners();
   }
 
-  void toggleDone(String id) {
+  void toggleDone(int id) {
     final n = _nodes[id];
     if (n == null) return;
 
@@ -116,10 +118,12 @@ class FolderTreeController extends ChangeNotifier {
       _updateAncestorCompletion(n.parentId!);
     }
 
+    _metricsCacheDirty = true;
+
     notifyListeners();
   }
 
-  void _updateAncestorCompletion(String parentId) {
+  void _updateAncestorCompletion(int parentId) {
     final parent = _nodes[parentId];
     if (parent == null) return;
 
@@ -146,7 +150,7 @@ class FolderTreeController extends ChangeNotifier {
     }
   }
 
-  void _uncheckAllAncestors(String parentId) {
+  void _uncheckAllAncestors(int parentId) {
     final parent = _nodes[parentId];
     if (parent == null) return;
 
@@ -158,7 +162,7 @@ class FolderTreeController extends ChangeNotifier {
     }
   }
 
-  void _checkParentCompletion(String parentId) {
+  void _checkParentCompletion(int parentId) {
     final parent = _nodes[parentId];
     if (parent == null) return;
 
@@ -175,7 +179,7 @@ class FolderTreeController extends ChangeNotifier {
     }
   }
 
-  void _setAllDescendantsDone(String parentId, bool done) {
+  void _setAllDescendantsDone(int parentId, bool done) {
     final children = _childrenOf(parentId);
     for (final child in children) {
       child.isDone = done;
@@ -186,7 +190,7 @@ class FolderTreeController extends ChangeNotifier {
 
   /// Move node to a different parent (or null for root).
   /// Also prevents cycles (cannot move into its own descendant).
-  bool moveNode({required String id, required String? newParentId}) {
+  bool moveNode({required int id, required int? newParentId}) {
     final node = _nodes[id];
     if (node == null) return false;
 
@@ -197,6 +201,9 @@ class FolderTreeController extends ChangeNotifier {
 
     final oldParentId = node.parentId;
     node.parentId = newParentId;
+
+    _childrenCacheDirty = true;
+    _metricsCacheDirty = true;
 
     // Re-pack orders in old parent
     _repackOrders(oldParentId);
@@ -209,14 +216,16 @@ class FolderTreeController extends ChangeNotifier {
   }
 
   /// Delete node and all descendants
-  void deleteSubtree(String id) {
-    final toDelete = <String>[];
+  void deleteSubtree(int id) {
+    final toDelete = <int>[];
     _collectSubtreeIds(id, toDelete);
     final parentId = _nodes[id]?.parentId;
 
     for (final did in toDelete) {
       _nodes.remove(did);
     }
+    _childrenCacheDirty = true;
+    _metricsCacheDirty = true;
     _repackOrders(parentId);
     notifyListeners();
   }
@@ -224,11 +233,10 @@ class FolderTreeController extends ChangeNotifier {
   /// Reorder within the same parent using visible flattened indices.
   /// This is used only for sibling-level reorder.
   void reorderSiblings({
-    required String parentIdOrRootKey, // "ROOT" for root
+    required int? parentId, // null for root
     required int oldIndex,
     required int newIndex,
   }) {
-    final parentId = parentIdOrRootKey == 'ROOT' ? null : parentIdOrRootKey;
     final siblings = _childrenOf(parentId);
 
     if (oldIndex < 0 || oldIndex >= siblings.length) return;
@@ -243,16 +251,21 @@ class FolderTreeController extends ChangeNotifier {
       siblings[i].order = i;
     }
 
+    _childrenCacheDirty = true;
+    _metricsCacheDirty = true;
     notifyListeners();
   }
 
   /// Add study time (seconds) to a folder.
   /// Parents automatically reflect it via subtree sum.
-  void addStudySeconds(String id, int seconds) {
+  void addStudySeconds(int id, int seconds) {
     final n = _nodes[id];
     if (n == null) return;
     if (seconds <= 0) return;
     n.studiedSeconds += seconds;
+
+    _metricsCacheDirty = true;
+
     notifyListeners();
   }
 
@@ -264,22 +277,56 @@ class FolderTreeController extends ChangeNotifier {
   /// percent = doneCount / totalCount.
   /// - totalCount includes this node and all descendants
   /// - doneCount counts checked nodes only
-  double progressOf(String id) {
-    final counts = _doneCounts(id);
-    final total = counts.total;
-    if (total <= 0) return 0.0;
-    // For weighted progress, convert back from done/total format
-    return counts.done / total.toDouble();
+  double progressOf(int id) {
+    if (_metricsCacheDirty) {
+      _subtreeSecondsCache.clear();
+      _progressCache.clear();
+      _metricsCacheDirty = false;
+    }
+
+    final cached = _progressCache[id];
+    if (cached != null) return cached;
+
+    final n = _nodes[id];
+    if (n == null) return 0.0;
+
+    final children = _childrenOf(id);
+    if (children.isEmpty) {
+      final v = n.isDone ? 1.0 : 0.0;
+      _progressCache[id] = v;
+      return v;
+    }
+
+    double total = 0.0;
+    for (final c in children) {
+      total += progressOf(c.id);
+    }
+
+    final v = children.isEmpty ? 0.0 : (total / children.length);
+    _progressCache[id] = v;
+    return v;
   }
 
   /// Returns subtree sum of studied seconds
-  int subtreeStudySeconds(String id) {
+  int subtreeStudySeconds(int id) {
+    if (_metricsCacheDirty) {
+      _subtreeSecondsCache.clear();
+      _progressCache.clear();
+      _metricsCacheDirty = false;
+    }
+
+    final cached = _subtreeSecondsCache[id];
+    if (cached != null) return cached;
+
     final n = _nodes[id];
     if (n == null) return 0;
+
     int sum = n.studiedSeconds;
     for (final c in _childrenOf(id)) {
       sum += subtreeStudySeconds(c.id);
     }
+
+    _subtreeSecondsCache[id] = sum;
     return sum;
   }
 
@@ -294,13 +341,13 @@ class FolderTreeController extends ChangeNotifier {
   }
 
   /// For the move dialog: list all nodes except the one being moved and its descendants.
-  List<FolderNode> candidatesForMove(String movingId) {
-    final forbidden = <String>[];
+  List<FolderNode> candidatesForMove(int movingId) {
+    final forbidden = <int>[];
     _collectSubtreeIds(movingId, forbidden);
     final all = _nodes.values.toList()
       ..sort((a, b) {
-        final ap = a.parentId ?? '';
-        final bp = b.parentId ?? '';
+        final ap = a.parentId ?? -1;
+        final bp = b.parentId ?? -1;
         final pc = ap.compareTo(bp);
         if (pc != 0) return pc;
         return a.order.compareTo(b.order);
@@ -311,12 +358,25 @@ class FolderTreeController extends ChangeNotifier {
   /// ------------------------------
   /// INTERNAL HELPERS
   /// ------------------------------
-  String _nextId() => 'f_${_idCounter++}_${DateTime.now().microsecondsSinceEpoch}';
+  List<FolderNode> _childrenOf(int? parentId) {
+    if (_childrenCacheDirty) {
+      _childrenCache
+        ..clear();
 
-  List<FolderNode> _childrenOf(String? parentId) {
-    final list = _nodes.values.where((n) => n.parentId == parentId).toList();
-    list.sort((a, b) => a.order.compareTo(b.order));
-    return list;
+      for (final n in _nodes.values) {
+        final key = n.parentId;
+        final list = _childrenCache.putIfAbsent(key, () => <FolderNode>[]);
+        list.add(n);
+      }
+
+      for (final entry in _childrenCache.entries) {
+        entry.value.sort((a, b) => a.order.compareTo(b.order));
+      }
+
+      _childrenCacheDirty = false;
+    }
+
+    return _childrenCache[parentId] ?? const <FolderNode>[];
   }
 
   void _appendVisible(List<_VisibleRow> out, FolderNode node, {required int depth}) {
@@ -327,15 +387,15 @@ class FolderTreeController extends ChangeNotifier {
     }
   }
 
-  void _collectSubtreeIds(String id, List<String> out) {
+  void _collectSubtreeIds(int id, List<int> out) {
     out.add(id);
     for (final c in _childrenOf(id)) {
       _collectSubtreeIds(c.id, out);
     }
   }
 
-  bool _isDescendant({required String descendantId, required String ancestorId}) {
-    String? cur = _nodes[descendantId]?.parentId;
+  bool _isDescendant({required int descendantId, required int ancestorId}) {
+    int? cur = _nodes[descendantId]?.parentId;
     while (cur != null) {
       if (cur == ancestorId) return true;
       cur = _nodes[cur]?.parentId;
@@ -343,14 +403,14 @@ class FolderTreeController extends ChangeNotifier {
     return false;
   }
 
-  void _repackOrders(String? parentId) {
+  void _repackOrders(int? parentId) {
     final siblings = _childrenOf(parentId);
     for (int i = 0; i < siblings.length; i++) {
       siblings[i].order = i;
     }
   }
 
-  _DoneCounts _doneCounts(String id) {
+  _DoneCounts _doneCounts(int id) {
     final n = _nodes[id];
     if (n == null) return const _DoneCounts(done: 0, total: 0);
 
@@ -386,9 +446,9 @@ class FolderTreeController extends ChangeNotifier {
 }
 
 class _VisibleRow {
-  final String nodeId;
+  final int nodeId;
   final int depth;
-  _VisibleRow({required this.nodeId, required this.depth});
+  const _VisibleRow({required this.nodeId, required this.depth});
 }
 
 class _DoneCounts {
@@ -427,8 +487,7 @@ class FoldersScreen extends StatefulWidget {
 class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateMixin {
   late final FolderTreeController tree;
 
-  // Optional: you can use this if you want periodic refresh for external changes.
-  Timer? _ticker;
+  int _foldersFingerprint = 0;
 
   final ScrollController _treeScrollController = ScrollController();
 
@@ -460,12 +519,17 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
         }
       };
     });
+  }
 
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      // Not strictly necessary here, but kept safe if your timer updates come from elsewhere.
-      if (!mounted) return;
-      setState(() {});
-    });
+  int _fingerprintFolders(List<Folder> folders) {
+    var h = 17;
+    for (final f in folders) {
+      h = 37 * h + f.id.hashCode;
+      h = 37 * h + f.sortIndex.hashCode;
+      h = 37 * h + (f.parentId ?? -1).hashCode;
+      h = 37 * h + f.name.hashCode;
+    }
+    return h;
   }
 
   Future<void> _showImportFoldersDialog() async {
@@ -691,31 +755,19 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
 
   Future<void> _importTemplate(FolderTemplate template) async {
     for (final root in template.roots) {
-      final createdRoot = tree.createRoot(root.name);
-      // Ensure imported root starts collapsed
-      createdRoot.isExpanded = false;
-      _importTemplateChildren(parentId: createdRoot.id, children: root.children);
-    }
-
-    if (mounted) {
-      setState(() {});
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${template.title} folders imported')),
-      );
+      final rootId = await appDb.addFolder(root.name);
+      await _importTemplateChildren(parentId: rootId, children: root.children);
     }
   }
 
-  void _importTemplateChildren({
-    required String parentId,
+  Future<void> _importTemplateChildren({
+    required int parentId,
     required List<FolderTemplateNode> children,
-  }) {
+  }) async {
     for (final child in children) {
-      final created = tree.createChild(parentId, child.name);
-      // Ensure imported child starts collapsed
-      created.isExpanded = false;
+      final childId = await appDb.addFolder(child.name, parentId: parentId);
       if (child.children.isNotEmpty) {
-        _importTemplateChildren(parentId: created.id, children: child.children);
+        await _importTemplateChildren(parentId: childId, children: child.children);
       }
     }
   }
@@ -950,35 +1002,48 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
 
   @override
   void dispose() {
-    _ticker?.cancel();
     _treeScrollController.dispose();
-    tree.dispose();
     _streakTick.dispose();
-
     super.dispose();
   }
 
-  String _dayKey(DateTime d) {
-    final yyyy = d.year.toString().padLeft(4, '0');
-    final mm = d.month.toString().padLeft(2, '0');
-    final dd = d.day.toString().padLeft(2, '0');
-    return 'daily_study_${yyyy}-${mm}-${dd}';
-  }
-
   Future<_StreakInfo> _loadStreakInfo() async {
-    final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
-    int todaySeconds = prefs.getInt(_dayKey(today)) ?? 0;
+    final from = today.subtract(const Duration(days: 400));
+    final to = today.add(const Duration(days: 1));
+    final sessions = await appDb.getSessionsInRange(from, to);
+
+    final totals = <DateTime, int>{};
+
+    for (final s in sessions) {
+      final start = s.startAt;
+      final end = s.endAt;
+      if (end.isBefore(start)) continue;
+
+      var segmentStart = start;
+      while (segmentStart.isBefore(end)) {
+        final nextDay = DateTime(segmentStart.year, segmentStart.month, segmentStart.day)
+            .add(const Duration(days: 1));
+        final segmentEnd = end.isBefore(nextDay) ? end : nextDay;
+        final dateKey = DateTime(segmentStart.year, segmentStart.month, segmentStart.day);
+        final seconds = segmentEnd.difference(segmentStart).inSeconds;
+        totals[dateKey] = (totals[dateKey] ?? 0) + seconds;
+        segmentStart = segmentEnd;
+      }
+    }
+
+    final todaySeconds = totals[today] ?? 0;
 
     int streak = 0;
     DateTime cursor = today;
-    if ((prefs.getInt(_dayKey(cursor)) ?? 0) < _streakThresholdSeconds) {
+
+    if ((totals[cursor] ?? 0) < _streakThresholdSeconds) {
       cursor = cursor.subtract(const Duration(days: 1));
     }
 
-    while ((prefs.getInt(_dayKey(cursor)) ?? 0) >= _streakThresholdSeconds) {
+    while ((totals[cursor] ?? 0) >= _streakThresholdSeconds) {
       streak++;
       cursor = cursor.subtract(const Duration(days: 1));
     }
@@ -1227,89 +1292,102 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
               padding: EdgeInsets.only(
                 top: MediaQuery.of(context).padding.top + kToolbarHeight,
               ),
-              child: AnimatedBuilder(
-                animation: tree,
-                builder: (context, _) {
-                  final roots = tree.roots;
+              child: StreamBuilder<List<Folder>>(
+                stream: appDb.watchFolders(),
+                builder: (context, snapshot) {
+                  final folders = snapshot.data ?? const <Folder>[];
 
-                  // Calculate total study time across all folders
-                  final totalSeconds = roots.fold(
-                      0, (sum, root) => sum + tree.subtreeStudySeconds(root.id));
-                  final completionPercent = tree.overallCompletionPercent;
+                  final nextFp = _fingerprintFolders(folders);
+                  if (nextFp != _foldersFingerprint) {
+                    _foldersFingerprint = nextFp;
+                    tree.setFromDb(folders);
+                  }
 
-                  return Column(
-                    children: [
-                      // Summary cards row (Total + Achievements)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: SizedBox(
-                          height: 92,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                flex: 2,
-                                child: _SummaryCard(
-                                  icon: Icons.timer_outlined,
-                                  title: 'Total',
-                                  titleSuffix: '• $completionPercent%',
-                                  value: _formatSeconds(totalSeconds),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              SizedBox(
-                                width: 92,
-                                height: 92,
-                                child: _SummaryCard(
-                                  icon: Icons.emoji_events_outlined,
-                                  title: '',
-                                  value: '',
-                                  iconOnly: true,
-                                  onTap: widget.onGoToAchievements,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (roots.isEmpty)
-                        Expanded(
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 420),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(Icons.folder_open, size: 48),
-                                    const SizedBox(height: 12),
-                                    const Text(
-                                      'No folders yet.',
-                                      style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600),
+                  return AnimatedBuilder(
+                    animation: tree,
+                    builder: (context, _) {
+                      final roots = tree.roots;
+
+                      // Calculate total study time across all folders
+                      final totalSeconds = roots.fold(
+                          0, (sum, root) => sum + tree.subtreeStudySeconds(root.id));
+                      final completionPercent = tree.overallCompletionPercent;
+
+                      return Column(
+                        children: [
+                          // Summary cards row (Total + Achievements)
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: SizedBox(
+                              height: 92,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    flex: 2,
+                                    child: _SummaryCard(
+                                      icon: Icons.timer_outlined,
+                                      title: 'Total',
+                                      titleSuffix: '• $completionPercent%',
+                                      value: _formatSeconds(totalSeconds),
                                     ),
-                                    const SizedBox(height: 8),
-                                    const Text(
-                                      'Create a main folder, then long-press it to add subfolders.',
-                                      textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 92,
+                                    height: 92,
+                                    child: _SummaryCard(
+                                      icon: Icons.emoji_events_outlined,
+                                      title: '',
+                                      value: '',
+                                      iconOnly: true,
+                                      onTap: widget.onGoToAchievements,
                                     ),
-                                    const SizedBox(height: 12),
-                                    ElevatedButton.icon(
-                                      onPressed: () => _createRootFolder(context),
-                                      icon: const Icon(Icons.add),
-                                      label: const Text('Create Folder'),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                        )
-                      else
-                        // Folder list
-                        Expanded(child: _buildTreeList(context)),
-                    ],
+                          if (roots.isEmpty)
+                            Expanded(
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 420),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.folder_open, size: 48),
+                                        const SizedBox(height: 12),
+                                        const Text(
+                                          'No folders yet.',
+                                          style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        const Text(
+                                          'Create a main folder, then long-press it to add subfolders.',
+                                          textAlign: TextAlign.center,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        ElevatedButton.icon(
+                                          onPressed: () => _createRootFolder(context),
+                                          icon: const Icon(Icons.add),
+                                          label: const Text('Create Folder'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            // Folder list
+                            Expanded(child: _buildTreeList(context)),
+                        ],
+                      );
+                    },
                   );
                 },
               ),
@@ -1320,85 +1398,179 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
     );
   }
   Widget _buildTreeList(BuildContext context) {
-    final roots = tree.roots;
+    final allVisible = tree.visibleRows();
+
+    int rootIdOf(int nodeId) {
+      int cur = nodeId;
+      while (true) {
+        final n = tree.getById(cur);
+        final p = n?.parentId;
+        if (p == null) return cur;
+        cur = p;
+      }
+    }
+
+    bool isFirstInRootGroup(int index) {
+      if (index == 0) return true;
+      final prevRoot = rootIdOf(allVisible[index - 1].nodeId);
+      final curRoot = rootIdOf(allVisible[index].nodeId);
+      return prevRoot != curRoot;
+    }
+
+    bool isLastInRootGroup(int index) {
+      if (index == allVisible.length - 1) return true;
+      final nextRoot = rootIdOf(allVisible[index + 1].nodeId);
+      final curRoot = rootIdOf(allVisible[index].nodeId);
+      return nextRoot != curRoot;
+    }
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final groupColor = isDark ? const Color(0xFF1A2321) : Theme.of(context).cardColor;
 
     return ListView.builder(
       controller: _treeScrollController,
       padding: const EdgeInsets.only(bottom: 88),
-      itemCount: roots.length,
+      itemCount: allVisible.length,
       itemBuilder: (context, index) {
-        final root = roots[index];
-        return _buildRootFolderCard(context, root, index);
+        final row = allVisible[index];
+        final node = tree.getById(row.nodeId);
+        if (node == null) return const SizedBox.shrink();
+
+        final first = isFirstInRootGroup(index);
+        final last = isLastInRootGroup(index);
+
+        final borderRadius = BorderRadius.only(
+          topLeft: first ? const Radius.circular(18) : Radius.zero,
+          topRight: first ? const Radius.circular(18) : Radius.zero,
+          bottomLeft: last ? const Radius.circular(18) : Radius.zero,
+          bottomRight: last ? const Radius.circular(18) : Radius.zero,
+        );
+
+        return RepaintBoundary(
+          child: Container(
+            margin: EdgeInsets.only(
+              left: 8,
+              right: 8,
+              top: first ? 3 : 0,
+              bottom: last ? 3 : 0,
+            ),
+            decoration: BoxDecoration(
+              color: groupColor,
+              borderRadius: borderRadius,
+            ),
+            child: (first || last)
+                ? ClipRRect(
+                    borderRadius: borderRadius,
+                    child: _FolderRow(
+                      key: ValueKey(node.id),
+                      name: node.name,
+                      depth: row.depth,
+                      isExpanded: node.isExpanded,
+                      hasChildren: tree._childrenOf(node.id).isNotEmpty,
+                      progress: tree.progressOf(node.id),
+                      isDone: node.isDone,
+                      subtreeSeconds: tree.subtreeStudySeconds(node.id),
+                      contentOpacity: node.isDone ? 0.55 : 1.0,
+                      onTap: () => tree.toggleExpanded(node.id),
+                      onToggleDone: () => tree.toggleDone(node.id),
+                      onTimer: () => _openTimerForFolder(context, node.id),
+                      onTodo: () => _openTodoListForFolder(context, node.id, node.name),
+                      onLongPress: () => _showFolderMenu(context, node.id),
+                    ),
+                  )
+                : _FolderRow(
+                    key: ValueKey(node.id),
+                    name: node.name,
+                    depth: row.depth,
+                    isExpanded: node.isExpanded,
+                    hasChildren: tree._childrenOf(node.id).isNotEmpty,
+                    progress: tree.progressOf(node.id),
+                    isDone: node.isDone,
+                    subtreeSeconds: tree.subtreeStudySeconds(node.id),
+                    contentOpacity: node.isDone ? 0.55 : 1.0,
+                    onTap: () => tree.toggleExpanded(node.id),
+                    onToggleDone: () => tree.toggleDone(node.id),
+                    onTimer: () => _openTimerForFolder(context, node.id),
+                    onTodo: () => _openTodoListForFolder(context, node.id, node.name),
+                    onLongPress: () => _showFolderMenu(context, node.id),
+                  ),
+          ),
+        );
       },
     );
   }
 
-  Widget _buildRootFolderCard(BuildContext context, FolderNode root, int rootIndex) {
-    final subtreeRows = tree.visibleRows()
-        .where((row) => _isInSubtree(row.nodeId, root.id))
-        .toList();
-
-    return Container(
-      margin: EdgeInsets.only(
-        left: 8,
-        right: 8,
-        top: rootIndex == 0 ? 3 : 1,
-        bottom: 1,
-      ),
-      child: Card(
-        elevation: 2,
-        shadowColor: Theme.of(context).shadowColor.withValues(alpha: 0.1),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+  Widget _buildRootFolderCard(
+    BuildContext context,
+    FolderNode root,
+    int rootIndex,
+    List<_VisibleRow> subtreeRows,
+  ) {
+    return RepaintBoundary(
+      child: Container(
+        margin: EdgeInsets.only(
+          left: 8,
+          right: 8,
+          top: rootIndex == 0 ? 3 : 1,
+          bottom: 1,
         ),
-        color: Theme.of(context).brightness == Brightness.dark
-            ? const Color(0xFF1A2321)
-            : Theme.of(context).cardColor,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 7),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: subtreeRows.map((row) {
-              final node = tree.getById(row.nodeId)!;
-              final depth = row.depth;
+        child: Card(
+          elevation: 2,
+          shadowColor: Theme.of(context).shadowColor.withValues(alpha: 0.1),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          color: Theme.of(context).brightness == Brightness.dark
+              ? const Color(0xFF1A2321)
+              : Theme.of(context).cardColor,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 7),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: subtreeRows.map((row) {
+                final node = tree.getById(row.nodeId)!;
+                final depth = row.depth;
 
-              final progress = tree.progressOf(node.id);
-              final subtreeSeconds = tree.subtreeStudySeconds(node.id);
+                final progress = tree.progressOf(node.id);
+                final subtreeSeconds = tree.subtreeStudySeconds(node.id);
 
-              return _FolderRow(
-                key: ValueKey(node.id),
-                name: node.name,
-                depth: depth,
-                isExpanded: node.isExpanded,
-                hasChildren: tree._childrenOf(node.id).isNotEmpty,
-                progress: progress,
-                isDone: node.isDone,
-                subtreeSeconds: subtreeSeconds,
-                contentOpacity: node.isDone ? 0.55 : 1.0,
-                onTap: () => tree.toggleExpanded(node.id),
-                onToggleDone: () {
-                  // Optional sound hook (if you have it)
-                  // Sfx.tap(); // uncomment if your Sfx has such method
-                  tree.toggleDone(node.id);
-                },
-                onTimer: () => _openTimerForFolder(context, node.id),
-                onTodo: () => _openTodoListForFolder(context, node.id, node.name),
-                onLongPress: () => _showFolderMenu(context, node.id),
-              );
-            }).toList(),
+                return RepaintBoundary(
+                  child: _FolderRow(
+                    key: ValueKey(node.id),
+                    name: node.name,
+                    depth: depth,
+                    isExpanded: node.isExpanded,
+                    hasChildren: tree._childrenOf(node.id).isNotEmpty,
+                    progress: progress,
+                    isDone: node.isDone,
+                    subtreeSeconds: subtreeSeconds,
+                    contentOpacity: node.isDone ? 0.55 : 1.0,
+                    onTap: () => tree.toggleExpanded(node.id),
+                    onToggleDone: () {
+                      // Optional sound hook (if you have it)
+                      // Sfx.tap(); // uncomment if your Sfx has such method
+                      tree.toggleDone(node.id);
+                    },
+                    onTimer: () => _openTimerForFolder(context, node.id),
+                    onTodo: () => _openTodoListForFolder(context, node.id, node.name),
+                    onLongPress: () => _showFolderMenu(context, node.id),
+                  ),
+                );
+              }).toList(),
+            ),
           ),
         ),
       ),
     );
   }
 
-  bool _isInSubtree(String nodeId, String rootId) {
+  bool _isInSubtree(int nodeId, int rootId) {
     if (nodeId == rootId) return true;
 
     final node = tree.getById(nodeId);
     if (node == null) return false;
 
-    String? current = node.parentId;
+    int? current = node.parentId;
     while (current != null) {
       if (current == rootId) return true;
       final parent = tree.getById(current);
@@ -1418,10 +1590,10 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
       action: 'Create',
     );
     if (name == null) return;
-    tree.createRoot(name);
+    await appDb.addFolder(name);
   }
 
-  Future<void> _openTodoListForFolder(BuildContext context, String folderId, String folderName) async {
+  Future<void> _openTodoListForFolder(BuildContext context, int folderId, String folderName) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => TodoListScreen(
@@ -1433,7 +1605,7 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
   }
   
 
-  Future<void> _openTimerForFolder(BuildContext context, String folderId) async {
+  Future<void> _openTimerForFolder(BuildContext context, int folderId) async {
     final node = tree.getById(folderId);
     if (node == null) return;
 
@@ -1472,7 +1644,7 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
     }
   }
 
-  Future<void> _showFolderMenu(BuildContext context, String folderId) async {
+  Future<void> _showFolderMenu(BuildContext context, int folderId) async {
     final node = tree.getById(folderId);
     if (node == null) return;
 
@@ -1530,13 +1702,13 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
       case _MenuAction.rename:
         final newName = await _askText(context, title: 'Rename', hint: 'Folder name', initial: node.name, action: 'Save');
         if (newName != null && newName.trim().isNotEmpty) {
-          tree.rename(node.id, newName);
+          await appDb.updateFolderName(node.id, newName);
         }
         break;
       case _MenuAction.addSubfolder:
         final childName = await _askText(context, title: 'Add subfolder', hint: 'Subfolder name', initial: '', action: 'Create');
         if (childName != null && childName.trim().isNotEmpty) {
-          tree.createChild(node.id, childName);
+          await appDb.addFolder(childName, parentId: node.id);
         }
         break;
       case _MenuAction.move:
@@ -1555,7 +1727,7 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
           message: 'This will delete the folder and all subfolders.',
           confirmText: 'Delete',
         );
-        if (ok) tree.deleteSubtree(folderId);
+        if (ok) await appDb.deleteFolder(folderId);
         break;
     }
   }
@@ -1566,13 +1738,13 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
     return '${siblings.length}';
   }
 
-  Future<void> _moveDialog(BuildContext context, String folderId) async {
+  Future<void> _moveDialog(BuildContext context, int folderId) async {
     final node = tree.getById(folderId);
     if (node == null) return;
 
     final candidates = tree.candidatesForMove(folderId);
 
-    String? selectedParentId = node.parentId; // can be null (root)
+    int? selectedParentId = node.parentId; // can be null (root)
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) {
@@ -1585,15 +1757,15 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
               children: [
                 const Text('Choose a new parent folder (or Root).'),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String?>(
+                DropdownButtonFormField<int?>(
                   value: selectedParentId,
                   items: [
-                    const DropdownMenuItem<String?>(
+                    const DropdownMenuItem<int?>(
                       value: null,
                       child: Text('Root (main folders)'),
                     ),
                     ...candidates.map((c) {
-                      return DropdownMenuItem<String?>(
+                      return DropdownMenuItem<int?>(
                         value: c.id,
                         child: Text(c.name, overflow: TextOverflow.ellipsis),
                       );
@@ -1615,18 +1787,22 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
     if (ok != true) return;
 
     final success = tree.moveNode(id: folderId, newParentId: selectedParentId);
-    if (!success && context.mounted) {
+    if (!success) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid move (would create a loop).')),
-      );
+          const SnackBar(content: Text('Invalid move (would create a loop).')),
+        );
+      }
+      return;
     }
+
+    await appDb.moveFolder(folderId, selectedParentId);
   }
 
-  Future<void> _reorderWithinParentDialog(BuildContext context, String folderId) async {
+  Future<void> _reorderWithinParentDialog(BuildContext context, int folderId) async {
     final node = tree.getById(folderId);
     if (node == null) return;
     final parentId = node.parentId;
-    final parentKey = parentId == null ? 'ROOT' : parentId;
     final siblings = tree._childrenOf(parentId);
 
     await showModalBottomSheet<void>(
@@ -1647,10 +1823,15 @@ class _FoldersScreenState extends State<FoldersScreen> with TickerProviderStateM
                     itemCount: siblings.length,
                     onReorder: (oldIndex, newIndex) {
                       tree.reorderSiblings(
-                        parentIdOrRootKey: parentKey,
+                        parentId: parentId,
                         oldIndex: oldIndex,
                         newIndex: newIndex,
                       );
+
+                      final reordered = tree._childrenOf(parentId);
+                      for (final s in reordered) {
+                        appDb.updateFolderSortIndex(s.id, s.order);
+                      }
                     },
                     itemBuilder: (ctx2, idx) {
                       final s = siblings[idx];
@@ -2212,7 +2393,13 @@ class _ProgressRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pct = (value * 100).clamp(0, 100).toInt();
+    final v = (value.isNaN ? 0.0 : value).clamp(0.0, 1.0);
+    final pct = (v * 100).clamp(0, 100).toInt();
+
+    final backgroundColor = Theme.of(context).brightness == Brightness.dark
+        ? Colors.grey.shade700
+        : Colors.grey.shade300;
+    final foregroundColor = Theme.of(context).colorScheme.primary;
 
     return SizedBox(
       width: size,
@@ -2220,14 +2407,13 @@ class _ProgressRing extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          CircularProgressIndicator(
-            value: value.isNaN ? 0 : value.clamp(0, 1),
-            strokeWidth: 3,
-            backgroundColor: Theme.of(context).brightness == Brightness.dark
-                ? Colors.grey.shade700
-                : Colors.grey.shade300,
-            valueColor: AlwaysStoppedAnimation<Color>(
-              Theme.of(context).colorScheme.primary,
+          CustomPaint(
+            size: Size.square(size),
+            painter: _ProgressRingPainter(
+              value: v,
+              backgroundColor: backgroundColor,
+              foregroundColor: foregroundColor,
+              strokeWidth: 3,
             ),
           ),
           Text(
@@ -2237,6 +2423,55 @@ class _ProgressRing extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _ProgressRingPainter extends CustomPainter {
+  final double value; // 0..1
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final double strokeWidth;
+
+  const _ProgressRingPainter({
+    required this.value,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    required this.strokeWidth,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.shortestSide - strokeWidth) / 2;
+
+    final bgPaint = Paint()
+      ..color = backgroundColor
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    final fgPaint = Paint()
+      ..color = foregroundColor
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(center, radius, bgPaint);
+
+    if (value <= 0) return;
+
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final startAngle = -3.141592653589793 / 2;
+    final sweepAngle = (2 * 3.141592653589793) * value;
+    canvas.drawArc(rect, startAngle, sweepAngle, false, fgPaint);
+  }
+
+  @override
+  bool shouldRepaint(_ProgressRingPainter oldDelegate) {
+    return oldDelegate.value != value ||
+        oldDelegate.backgroundColor != backgroundColor ||
+        oldDelegate.foregroundColor != foregroundColor ||
+        oldDelegate.strokeWidth != strokeWidth;
   }
 }
 

@@ -4,7 +4,7 @@ import 'dart:convert';
 
 class TodoListScreen extends StatefulWidget {
   final String folderName;
-  final String folderId;
+  final int folderId;
 
   const TodoListScreen({
     Key? key,

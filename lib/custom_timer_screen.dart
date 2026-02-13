@@ -14,7 +14,7 @@ enum FocusExitResult {
 
 class CustomTimerScreen extends StatefulWidget {
   final String folderName;
-  final String folderId;
+  final int folderId;
 
   const CustomTimerScreen({
     super.key,
@@ -1289,7 +1289,7 @@ class _CustomTimerScreenState extends State<CustomTimerScreen>
 
 
 
-  Widget _buildInlineTimePicker(BuildContext context, TimerManager timerManager, int totalMinutes, bool isFinished, bool isRunning, int remainingSeconds, String folderId, Brightness brightness) {
+  Widget _buildInlineTimePicker(BuildContext context, TimerManager timerManager, int totalMinutes, bool isFinished, bool isRunning, int remainingSeconds, int folderId, Brightness brightness) {
     final hours = totalMinutes ~/ 60;
     final minutes = totalMinutes % 60;
 
@@ -1874,7 +1874,7 @@ class TimerProgressPainter extends CustomPainter {
 }
 
 class FocusModeScreen extends StatefulWidget {
-  final String folderId;
+  final int folderId;
 
   const FocusModeScreen({
     super.key,
