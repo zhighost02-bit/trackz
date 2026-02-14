@@ -93,11 +93,13 @@ class StudyTrackerApp extends StatelessWidget {
             title: 'Study Tracker',
             theme: ThemeData(
               useMaterial3: true,
+              scaffoldBackgroundColor: const Color(0xFF0F1413),
               colorSchemeSeed: Colors.teal,
               brightness: Brightness.light,
             ),
             darkTheme: ThemeData(
               useMaterial3: true,
+              scaffoldBackgroundColor: const Color(0xFF0F1413),
               colorSchemeSeed: Colors.teal,
               brightness: Brightness.dark,
             ),

@@ -4,13 +4,20 @@ import 'package:flutter/services.dart';
 import 'quiz_import_parser.dart' as parser;
 
 import '../data/app_db.dart';
+import '../quiz_models.dart';
+
+enum _SaveMode { newQuiz, existingQuiz }
 
 class QuizImportPreviewScreen extends StatelessWidget {
   final parser.ParseResult parseResult;
+  final int? targetQuizId;
+  final int? targetSectionId;
 
   const QuizImportPreviewScreen({
     super.key,
     required this.parseResult,
+    this.targetQuizId,
+    this.targetSectionId,
   });
 
   @override
@@ -202,26 +209,83 @@ class QuizImportPreviewScreen extends StatelessWidget {
             floatingActionButton: parseResult.errors.isEmpty
                 ? FloatingActionButton.extended(
                     onPressed: () async {
-                      debugPrint('SAVE: pressed');
                       try {
-                        debugPrint('SAVE: fetching sections...');
-                        final sections = await appDb
-                            .getSections()
-                            .first
-                            .timeout(const Duration(seconds: 2));
-                        debugPrint('SAVE: sections loaded: ${sections.length}');
-                      } catch (e, st) {
-                        debugPrint('SAVE ERROR: $e');
-                        debugPrint('$st');
+                        final existingQuizId = targetQuizId;
+                        if (existingQuizId != null) {
+                          if (!context.mounted) return;
+                          showDialog<void>(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (context) => const Center(
+                              child: CircularProgressIndicator(),
+                            ),
+                          );
+
+                          await appDb.insertQuestions(existingQuizId, parseResult.questions);
+
+                          if (!context.mounted) return;
+                          Navigator.of(context).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Questions added')),
+                          );
+                          Navigator.of(context).pop();
+                          Navigator.of(context).pop();
+                          return;
+                        }
+
+                        var sections = await appDb.getSections().first;
+                        if (sections.isEmpty) {
+                          await appDb.createSection('General');
+                          sections = await appDb.getSections().first;
+                        }
+
                         if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Save failed: $e')),
+
+                        final result = await showDialog<_SaveQuizDialogResult>(
+                          context: context,
+                          builder: (context) => _SaveQuizDialog(
+                            sections: sections,
+                            targetSectionId: targetSectionId,
+                          ),
                         );
-                        return;
+
+                        if (result == null) return;
+
+                        if (!context.mounted) return;
+                        showDialog<void>(
+                          context: context,
+                          barrierDismissible: false,
+                          builder: (context) => const Center(
+                            child: CircularProgressIndicator(),
+                          ),
+                        );
+
+                        await appDb.transaction(() async {
+                          final quizId = result.quizId ?? await appDb.createQuiz(result.sectionId, result.quizTitle!);
+                          await appDb.insertQuestions(quizId, parseResult.questions);
+                        });
+
+                        if (!context.mounted) return;
+                        Navigator.of(context).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(result.quizId != null 
+                                ? 'Questions added to existing Quiz Pack' 
+                                : 'Quiz Pack saved'),
+                          ),
+                        );
+                        Navigator.of(context).pop();
+                        Navigator.of(context).pop();
+                      } catch (e) {
+                        if (!context.mounted) return;
+                        Navigator.of(context, rootNavigator: true).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('$e')),
+                        );
                       }
                     },
                     icon: const Icon(Icons.save),
-                    label: const Text('Save Quiz'),
+                    label: const Text('Save Question(s)'),
                   )
                 : null,
           ),
@@ -233,19 +297,23 @@ class QuizImportPreviewScreen extends StatelessWidget {
 
 class _SaveQuizDialogResult {
   final int sectionId;
-  final String quizTitle;
+  final String? quizTitle; // For new quizzes
+  final int? quizId; // For existing quizzes
 
   const _SaveQuizDialogResult({
     required this.sectionId,
-    required this.quizTitle,
+    this.quizTitle,
+    this.quizId,
   });
 }
 
 class _SaveQuizDialog extends StatefulWidget {
   final List<QuizSection> sections;
+  final int? targetSectionId;
 
   const _SaveQuizDialog({
     required this.sections,
+    this.targetSectionId,
   });
 
   @override
@@ -253,13 +321,107 @@ class _SaveQuizDialog extends StatefulWidget {
 }
 
 class _SaveQuizDialogState extends State<_SaveQuizDialog> {
+  static const int _createNewSectionId = -1;
+
   int? _sectionId;
   final _titleController = TextEditingController(text: 'Imported Quiz');
+  _SaveMode _saveMode = _SaveMode.newQuiz;
+  List<Quizze> _existingQuizzes = [];
+  int? _selectedQuizId;
+  bool _isLoadingQuizzes = false;
 
   @override
   void initState() {
     super.initState();
-    _sectionId = widget.sections.first.id;
+    if (widget.targetSectionId != null) {
+      _sectionId = widget.targetSectionId;
+    } else {
+      _sectionId = widget.sections.isNotEmpty ? widget.sections.first.id : _createNewSectionId;
+    }
+    _loadExistingQuizzes();
+  }
+
+  Future<void> _loadExistingQuizzes() async {
+    if (_sectionId == null || _sectionId == _createNewSectionId) {
+      setState(() {
+        _existingQuizzes = [];
+        _selectedQuizId = null;
+      });
+      return;
+    }
+
+    setState(() => _isLoadingQuizzes = true);
+    try {
+      final appDb = AppDb();
+      final quizzes = await appDb.getQuizzesBySectionOnce(_sectionId!);
+      setState(() {
+        _existingQuizzes = quizzes;
+        _selectedQuizId = quizzes.isNotEmpty ? quizzes.first.id : null;
+        _isLoadingQuizzes = false;
+      });
+    } catch (e) {
+      setState(() {
+        _existingQuizzes = [];
+        _selectedQuizId = null;
+        _isLoadingQuizzes = false;
+      });
+    }
+  }
+
+  Future<void> _createNewSection() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('New Section'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'Section name',
+          ),
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+
+    final trimmed = name?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      setState(() => _sectionId = _createNewSectionId);
+      return;
+    }
+
+    try {
+      final id = await appDb.createSection(trimmed);
+      if (!mounted) return;
+      final updated = await appDb.getSections().first;
+      if (!mounted) return;
+
+      setState(() {
+        widget.sections
+          ..clear()
+          ..addAll(updated);
+        _sectionId = id;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Section created')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e')),
+      );
+      setState(() => _sectionId = _createNewSectionId);
+    }
   }
 
   @override
@@ -271,28 +433,159 @@ class _SaveQuizDialogState extends State<_SaveQuizDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Save Quiz'),
+      title: const Text('Save Question(s)'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           DropdownButtonFormField<int>(
             value: _sectionId,
             decoration: const InputDecoration(labelText: 'Section'),
-            items: widget.sections
-                .map(
-                  (s) => DropdownMenuItem<int>(
-                    value: s.id,
-                    child: Text(s.title),
+            items: [
+              ...widget.sections.map(
+                (s) => DropdownMenuItem<int>(
+                  value: s.id,
+                  child: Text(s.title),
+                ),
+              ),
+              const DropdownMenuItem<int>(
+                value: _createNewSectionId,
+                child: Text('+ Create new section'),
+              ),
+            ],
+            onChanged: (value) async {
+              if (value == _createNewSectionId) {
+                setState(() => _sectionId = _createNewSectionId);
+                await _createNewSection();
+                return;
+              }
+              setState(() => _sectionId = value);
+              _loadExistingQuizzes();
+            },
+          ),
+          const SizedBox(height: 16),
+          
+          // Mode selector
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: Theme.of(context).colorScheme.outline.withOpacity(0.3),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => setState(() => _saveMode = _SaveMode.newQuiz),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _saveMode == _SaveMode.newQuiz
+                            ? Theme.of(context).colorScheme.primaryContainer
+                            : Colors.transparent,
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(7),
+                          bottomLeft: Radius.circular(7),
+                        ),
+                      ),
+                      child: Text(
+                        'New',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: _saveMode == _SaveMode.newQuiz
+                              ? Theme.of(context).colorScheme.onPrimaryContainer
+                              : Theme.of(context).colorScheme.onSurface,
+                          fontWeight: _saveMode == _SaveMode.newQuiz
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                        ),
+                      ),
+                    ),
                   ),
-                )
-                .toList(),
-            onChanged: (value) => setState(() => _sectionId = value),
+                ),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => setState(() => _saveMode = _SaveMode.existingQuiz),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _saveMode == _SaveMode.existingQuiz
+                            ? Theme.of(context).colorScheme.primaryContainer
+                            : Colors.transparent,
+                        borderRadius: const BorderRadius.only(
+                          topRight: Radius.circular(7),
+                          bottomRight: Radius.circular(7),
+                        ),
+                      ),
+                      child: Text(
+                        'Existing',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: _saveMode == _SaveMode.existingQuiz
+                              ? Theme.of(context).colorScheme.onPrimaryContainer
+                              : Theme.of(context).colorScheme.onSurface,
+                          fontWeight: _saveMode == _SaveMode.existingQuiz
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _titleController,
-            decoration: const InputDecoration(labelText: 'Quiz title'),
-          ),
+          const SizedBox(height: 16),
+          
+          // Conditional UI based on mode
+          if (_saveMode == _SaveMode.newQuiz) ...[
+            TextField(
+              controller: _titleController,
+              decoration: const InputDecoration(labelText: 'Quiz Pack title'),
+            ),
+          ] else ...[
+            if (_isLoadingQuizzes)
+              const Center(child: CircularProgressIndicator())
+            else if (_existingQuizzes.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'No existing Quiz Packs in this section',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              DropdownButtonFormField<int>(
+                value: _selectedQuizId,
+                decoration: const InputDecoration(labelText: 'Select existing Quiz Pack'),
+                items: _existingQuizzes.map(
+                  (quiz) => DropdownMenuItem<int>(
+                    value: quiz.id,
+                    child: Text(quiz.title),
+                  ),
+                ).toList(),
+                onChanged: (value) {
+                  setState(() => _selectedQuizId = value);
+                },
+              ),
+          ],
         ],
       ),
       actions: [
@@ -303,13 +596,22 @@ class _SaveQuizDialogState extends State<_SaveQuizDialog> {
         FilledButton(
           onPressed: () {
             final sectionId = _sectionId;
-            final title = _titleController.text.trim();
-            if (sectionId == null || title.isEmpty) return;
-            Navigator.of(context).pop(
-              _SaveQuizDialogResult(sectionId: sectionId, quizTitle: title),
-            );
+            if (sectionId == null || sectionId == _createNewSectionId) return;
+            
+            if (_saveMode == _SaveMode.newQuiz) {
+              final title = _titleController.text.trim();
+              if (title.isEmpty) return;
+              Navigator.of(context).pop(
+                _SaveQuizDialogResult(sectionId: sectionId, quizTitle: title),
+              );
+            } else {
+              if (_selectedQuizId == null) return;
+              Navigator.of(context).pop(
+                _SaveQuizDialogResult(sectionId: sectionId, quizId: _selectedQuizId),
+              );
+            }
           },
-          child: const Text('Save'),
+          child: Text(_saveMode == _SaveMode.newQuiz ? 'Save' : 'Add'),
         ),
       ],
     );

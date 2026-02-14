@@ -1,19 +1,7 @@
-class Question {
-  final String prompt;
-  final List<String> options;
-  final int correctIndex;
-  final String explanation;
-
-  const Question({
-    required this.prompt,
-    required this.options,
-    required this.correctIndex,
-    required this.explanation,
-  });
-}
+import 'quiz_models.dart';
 
 class ParseResult {
-  final List<Question> questions;
+  final List<QuizQuestion> questions;
   final List<String> errors;
 
   const ParseResult({
@@ -24,7 +12,7 @@ class ParseResult {
 
 ParseResult parseQuizText(String raw) {
   final errors = <String>[];
-  final questions = <Question>[];
+  final questions = <QuizQuestion>[];
 
   // Normalize newlines and trim
   final normalized = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
@@ -155,7 +143,7 @@ ParseResult parseQuizText(String raw) {
     }
 
     // Add question
-    questions.add(Question(
+    questions.add(QuizQuestion(
       prompt: prompt,
       options: options,
       correctIndex: correctIndex,

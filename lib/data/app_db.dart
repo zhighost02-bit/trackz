@@ -6,7 +6,7 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../quiz_import_parser.dart' as parser;
+import '../quiz_models.dart';
 
 part 'app_db.g.dart';
 
@@ -58,7 +58,16 @@ class Questions extends Table {
   TextColumn get explanation => text()();
 }
 
-@DriftDatabase(tables: [Folders, StudySessions, ActiveTimer, QuizSections, Quizzes, Questions])
+class QuizAttempts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get quizId => integer().references(Quizzes, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get startedAt => dateTime()();
+  DateTimeColumn get endedAt => dateTime()();
+  IntColumn get correctCount => integer()();
+  IntColumn get totalCount => integer()();
+}
+
+@DriftDatabase(tables: [Folders, StudySessions, ActiveTimer, QuizSections, Quizzes, Questions, QuizAttempts])
 class AppDb extends _$AppDb {
   AppDb() : super(LazyDatabase(() async {
         final dbFolder = await getApplicationDocumentsDirectory();
@@ -67,7 +76,7 @@ class AppDb extends _$AppDb {
       }));
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration {
@@ -90,6 +99,14 @@ class AppDb extends _$AppDb {
           await m.createTable(quizSections);
           await m.createTable(quizzes);
           await m.createTable(questions);
+        }
+        if (oldVersion < 6) {
+          await m.createTable(quizSections);
+          await m.createTable(quizzes);
+          await m.createTable(questions);
+        }
+        if (oldVersion < 7) {
+          await m.createTable(quizAttempts);
         }
       },
     );
@@ -339,21 +356,49 @@ class AppDb extends _$AppDb {
     return into(quizSections).insert(QuizSectionsCompanion.insert(title: trimmed));
   }
 
+  Future<void> renameSection(int sectionId, String newTitle) {
+    final trimmed = newTitle.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Section title cannot be empty');
+    }
+    return (update(quizSections)..where((s) => s.id.equals(sectionId))).write(
+      QuizSectionsCompanion(title: Value(trimmed)),
+    );
+  }
+
+  Future<void> deleteSectionCascade(int sectionId) async {
+    await transaction(() async {
+      final quizIds = await (select(quizzes)
+            ..where((q) => q.sectionId.equals(sectionId)))
+          .map((q) => q.id)
+          .get();
+
+      if (quizIds.isNotEmpty) {
+        await (delete(questions)..where((qt) => qt.quizId.isIn(quizIds))).go();
+        await (delete(quizzes)..where((q) => q.id.isIn(quizIds))).go();
+      }
+
+      await (delete(quizSections)..where((s) => s.id.equals(sectionId))).go();
+    });
+  }
   Stream<List<QuizSection>> getSections() {
     return (select(quizSections)..orderBy([(t) => OrderingTerm.asc(t.createdAt)])).watch();
   }
 
   Stream<List<QuizSectionWithCount>> getSectionsWithQuizCount() {
-    final quizCount = quizzes.id.count();
+    final quizCount = quizzes.id.count(distinct: true);
+    final questionCount = questions.id.count(distinct: true);
     final q = selectOnly(quizSections).join([
       leftOuterJoin(quizzes, quizzes.sectionId.equalsExp(quizSections.id)),
+      leftOuterJoin(questions, questions.quizId.equalsExp(quizzes.id)),
     ])
-      ..addColumns([quizSections.id, quizSections.title, quizCount])
+      ..addColumns([quizSections.id, quizSections.title, quizCount, questionCount])
       ..groupBy([quizSections.id]);
     return q.watch().map((rows) => rows.map((row) => QuizSectionWithCount(
           id: row.read(quizSections.id)!,
           title: row.read(quizSections.title)!,
           quizCount: row.read(quizCount) ?? 0,
+          questionCount: row.read(questionCount) ?? 0,
         )).toList());
   }
 
@@ -369,6 +414,29 @@ class AppDb extends _$AppDb {
     ));
   }
 
+  Future<void> renameQuiz(int quizId, String newTitle) {
+    final trimmed = newTitle.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Quiz title cannot be empty');
+    }
+    return (update(quizzes)..where((q) => q.id.equals(quizId))).write(
+      QuizzesCompanion(title: Value(trimmed)),
+    );
+  }
+
+  Future<void> moveQuizToSection(int quizId, int sectionId) {
+    return (update(quizzes)..where((q) => q.id.equals(quizId))).write(
+      QuizzesCompanion(sectionId: Value(sectionId)),
+    );
+  }
+
+  Future<void> deleteQuizCascade(int quizId) async {
+    await transaction(() async {
+      await (delete(questions)..where((q) => q.quizId.equals(quizId))).go();
+      await (delete(quizzes)..where((q) => q.id.equals(quizId))).go();
+    });
+  }
+
   Stream<List<Quizze>> getQuizzesBySection(int sectionId) {
     return (select(quizzes)
           ..where((q) => q.sectionId.equals(sectionId))
@@ -376,8 +444,15 @@ class AppDb extends _$AppDb {
         .watch();
   }
 
+  Future<List<Quizze>> getQuizzesBySectionOnce(int sectionId) {
+    return (select(quizzes)
+          ..where((q) => q.sectionId.equals(sectionId))
+          ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
+        .get();
+  }
+
   // --- Questions ---
-  Future<void> insertQuestions(int quizId, List<parser.Question> questions) async {
+  Future<void> insertQuestions(int quizId, List<QuizQuestion> questions) async {
     for (final q in questions) {
       await into(this.questions).insert(QuestionsCompanion.insert(
         quizId: quizId,
@@ -389,19 +464,150 @@ class AppDb extends _$AppDb {
     }
   }
 
-  Stream<List<parser.Question>> getQuestionsByQuiz(int quizId) {
+  Stream<List<QuizQuestion>> getQuestionsByQuiz(int quizId) {
     return (select(questions)
           ..where((q) => q.quizId.equals(quizId))
           ..orderBy([(t) => OrderingTerm.asc(t.id)]))
         .watch()
         .map((rows) => rows
-            .map((row) => parser.Question(
+            .map((row) => QuizQuestion(
                   prompt: row.prompt,
                   options: List<String>.from(jsonDecode(row.optionsJson) as List),
                   correctIndex: row.correctIndex,
                   explanation: row.explanation,
                 ))
             .toList());
+  }
+
+  Future<List<QuizQuestion>> getQuestionsByQuizOnce(int quizId) async {
+    final rows = await (select(questions)
+          ..where((q) => q.quizId.equals(quizId))
+          ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+        .get();
+    return rows
+        .map((row) => QuizQuestion(
+              prompt: row.prompt,
+              options: List<String>.from(jsonDecode(row.optionsJson) as List),
+              correctIndex: row.correctIndex,
+              explanation: row.explanation,
+            ))
+        .toList();
+  }
+
+  Future<String> getUniqueSectionTitle(String desiredTitle) async {
+    final trimmed = desiredTitle.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Section title cannot be empty');
+    }
+
+    final existing = await (select(quizSections)..addColumns([quizSections.title])).get();
+    final existingTitles = existing.map((s) => s.title).toSet();
+    if (!existingTitles.contains(trimmed)) return trimmed;
+
+    var i = 1;
+    while (true) {
+      final candidate = i == 1 ? '$trimmed (Imported)' : '$trimmed (Imported $i)';
+      if (!existingTitles.contains(candidate)) return candidate;
+      i++;
+    }
+  }
+
+  // --- Quiz Attempts ---
+  Future<int> insertQuizAttempt({
+    required int quizId,
+    required DateTime startedAt,
+    required DateTime endedAt,
+    required int correctCount,
+    required int totalCount,
+  }) {
+    return into(quizAttempts).insert(
+      QuizAttemptsCompanion.insert(
+        quizId: quizId,
+        startedAt: startedAt,
+        endedAt: endedAt,
+        correctCount: correctCount,
+        totalCount: totalCount,
+      ),
+    );
+  }
+
+  Stream<QuizAttempt?> watchLastAttemptForQuiz(int quizId) {
+    return (select(quizAttempts)
+          ..where((a) => a.quizId.equals(quizId))
+          ..orderBy([
+            (a) => OrderingTerm.desc(a.endedAt),
+            (a) => OrderingTerm.desc(a.id),
+          ])
+          ..limit(1))
+        .watchSingleOrNull();
+  }
+
+  Stream<int> watchAttemptCountForQuiz(int quizId) {
+    final countExp = quizAttempts.id.count();
+    final q = selectOnly(quizAttempts)
+      ..addColumns([countExp])
+      ..where(quizAttempts.quizId.equals(quizId));
+    return q.watch().map((rows) => rows.first.read(countExp) ?? 0);
+  }
+
+  Stream<QuizAttempt?> watchBestAttemptForQuiz(int quizId) {
+    return (select(quizAttempts)
+          ..where((a) => a.quizId.equals(quizId))
+          ..orderBy([
+            (a) => OrderingTerm.desc(a.correctCount),
+            (a) => OrderingTerm.asc(a.totalCount),
+            (a) => OrderingTerm.desc(a.endedAt),
+          ])
+          ..limit(1))
+        .watchSingleOrNull();
+  }
+
+  Stream<Map<int, QuizAttempt?>> watchLastAttemptsBySection(int sectionId) {
+    final q = selectOnly(quizzes).join([
+      leftOuterJoin(
+        quizAttempts,
+        quizAttempts.quizId.equalsExp(quizzes.id),
+      ),
+    ])
+      ..addColumns([
+        quizzes.id,
+        quizAttempts.id,
+        quizAttempts.quizId,
+        quizAttempts.startedAt,
+        quizAttempts.endedAt,
+        quizAttempts.correctCount,
+        quizAttempts.totalCount,
+      ])
+      ..where(quizzes.sectionId.equals(sectionId))
+      ..orderBy([
+        OrderingTerm.asc(quizzes.id),
+        OrderingTerm.desc(quizAttempts.endedAt),
+        OrderingTerm.desc(quizAttempts.id),
+      ]);
+
+    return q.watch().map((rows) {
+      final map = <int, QuizAttempt?>{};
+      for (final row in rows) {
+        final quizIdValue = row.read(quizzes.id)!;
+        if (map.containsKey(quizIdValue)) continue;
+
+        final attemptId = row.read(quizAttempts.id);
+        if (attemptId == null) {
+          map[quizIdValue] = null;
+          continue;
+        }
+
+        map[quizIdValue] = QuizAttempt(
+          id: attemptId,
+          quizId: row.read(quizAttempts.quizId)!,
+          startedAt: row.read(quizAttempts.startedAt)!,
+          endedAt: row.read(quizAttempts.endedAt)!,
+          correctCount: row.read(quizAttempts.correctCount)!,
+          totalCount: row.read(quizAttempts.totalCount)!,
+        );
+      }
+      return map;
+    });
   }
 }
 
@@ -419,11 +625,13 @@ class QuizSectionWithCount {
   final int id;
   final String title;
   final int quizCount;
+  final int questionCount;
 
   const QuizSectionWithCount({
     required this.id,
     required this.title,
     required this.quizCount,
+    required this.questionCount,
   });
 }
 

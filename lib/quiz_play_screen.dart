@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'quiz_import_parser.dart' as parser;
+import 'quiz_models.dart';
+import 'quiz_results_screen.dart';
 
 import '../data/app_db.dart';
 
 class QuizPlayScreen extends StatefulWidget {
   final int quizId;
+  final List<QuizQuestion>? overrideQuestions;
 
   const QuizPlayScreen({
     super.key,
     required this.quizId,
+    this.overrideQuestions,
   });
 
   @override
@@ -21,18 +24,31 @@ class _QuizPlayScreenState extends State<QuizPlayScreen>
     with TickerProviderStateMixin {
   int _index = 0;
   int? _selectedIndex;
-  List<parser.Question> _questions = [];
+  List<QuizQuestion> _questions = [];
+  List<int?> _selectedIndexes = [];
+  late final DateTime _startedAt;
 
   @override
   void initState() {
     super.initState();
+    _startedAt = DateTime.now();
+    final override = widget.overrideQuestions;
+    if (override != null) {
+      _questions = override;
+      _selectedIndexes = List<int?>.filled(_questions.length, null);
+      return;
+    }
+
     appDb.getQuestionsByQuiz(widget.quizId).first.then((q) {
       if (!mounted) return;
-      setState(() => _questions = q);
+      setState(() {
+        _questions = q;
+        _selectedIndexes = List<int?>.filled(_questions.length, null);
+      });
     });
   }
 
-  parser.Question get _q => _questions[_index];
+  QuizQuestion get _q => _questions[_index];
 
   bool get _answered => _selectedIndex != null;
 
@@ -219,7 +235,12 @@ class _QuizPlayScreenState extends State<QuizPlayScreen>
 
   void _onSelect(int i) {
     if (_answered) return;
-    setState(() => _selectedIndex = i);
+    setState(() {
+      _selectedIndex = i;
+      if (_selectedIndexes.isNotEmpty && _index < _selectedIndexes.length) {
+        _selectedIndexes[_index] = i;
+      }
+    });
   }
 
   void _prev() {
@@ -234,7 +255,16 @@ class _QuizPlayScreenState extends State<QuizPlayScreen>
     if (!_answered) return;
 
     if (_index >= _questions.length - 1) {
-      Navigator.of(context).pop();
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => QuizResultsScreen(
+            quizId: widget.quizId,
+            allQuestions: _questions,
+            selectedIndexes: _selectedIndexes,
+            startedAt: _startedAt,
+          ),
+        ),
+      );
       return;
     }
 

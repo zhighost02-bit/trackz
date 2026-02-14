@@ -5,7 +5,14 @@ import 'quiz_import_parser.dart';
 import 'quiz_import_preview_screen.dart';
 
 class QuizImportScreen extends StatefulWidget {
-  const QuizImportScreen({super.key});
+  final int? targetQuizId;
+  final int? targetSectionId;
+
+  const QuizImportScreen({
+    super.key,
+    this.targetQuizId,
+    this.targetSectionId,
+  });
 
   @override
   State<QuizImportScreen> createState() => _QuizImportScreenState();
@@ -146,7 +153,11 @@ No extra text.
                         final result = parseQuizText(_controller.text);
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => QuizImportPreviewScreen(parseResult: result),
+                            builder: (_) => QuizImportPreviewScreen(
+                              parseResult: result,
+                              targetQuizId: widget.targetQuizId,
+                              targetSectionId: widget.targetSectionId,
+                            ),
                           ),
                         );
                       }

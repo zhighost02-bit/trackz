@@ -1507,7 +1507,7 @@ class QuizzesCompanion extends UpdateCompanion<Quizze> {
 }
 
 class $QuestionsTable extends Questions
-    with TableInfo<$QuestionsTable, parser.Question> {
+    with TableInfo<$QuestionsTable, Question> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -1595,7 +1595,7 @@ class $QuestionsTable extends Questions
   static const String $name = 'questions';
   @override
   VerificationContext validateIntegrity(
-    Insertable<parser.Question> instance, {
+    Insertable<Question> instance, {
     bool isInserting = false,
   }) {
     final context = VerificationContext();
@@ -1658,7 +1658,7 @@ class $QuestionsTable extends Questions
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  parser.Question map(Map<String, dynamic> data, {String? tablePrefix}) {
+  Question map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return Question(
       id: attachedDatabase.typeMapping.read(
@@ -1694,7 +1694,7 @@ class $QuestionsTable extends Questions
   }
 }
 
-class Question extends DataClass implements Insertable<parser.Question> {
+class Question extends DataClass implements Insertable<Question> {
   final int id;
   final int quizId;
   final String prompt;
@@ -1819,7 +1819,7 @@ class Question extends DataClass implements Insertable<parser.Question> {
           other.explanation == this.explanation);
 }
 
-class QuestionsCompanion extends UpdateCompanion<parser.Question> {
+class QuestionsCompanion extends UpdateCompanion<Question> {
   final Value<int> id;
   final Value<int> quizId;
   final Value<String> prompt;
@@ -1846,7 +1846,7 @@ class QuestionsCompanion extends UpdateCompanion<parser.Question> {
        optionsJson = Value(optionsJson),
        correctIndex = Value(correctIndex),
        explanation = Value(explanation);
-  static Insertable<parser.Question> custom({
+  static Insertable<Question> custom({
     Expression<int>? id,
     Expression<int>? quizId,
     Expression<String>? prompt,
@@ -1920,6 +1920,414 @@ class QuestionsCompanion extends UpdateCompanion<parser.Question> {
   }
 }
 
+class $QuizAttemptsTable extends QuizAttempts
+    with TableInfo<$QuizAttemptsTable, QuizAttempt> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $QuizAttemptsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _quizIdMeta = const VerificationMeta('quizId');
+  @override
+  late final GeneratedColumn<int> quizId = GeneratedColumn<int>(
+    'quiz_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES quizzes (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _startedAtMeta = const VerificationMeta(
+    'startedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startedAt = GeneratedColumn<DateTime>(
+    'started_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _endedAtMeta = const VerificationMeta(
+    'endedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> endedAt = GeneratedColumn<DateTime>(
+    'ended_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _correctCountMeta = const VerificationMeta(
+    'correctCount',
+  );
+  @override
+  late final GeneratedColumn<int> correctCount = GeneratedColumn<int>(
+    'correct_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _totalCountMeta = const VerificationMeta(
+    'totalCount',
+  );
+  @override
+  late final GeneratedColumn<int> totalCount = GeneratedColumn<int>(
+    'total_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    quizId,
+    startedAt,
+    endedAt,
+    correctCount,
+    totalCount,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'quiz_attempts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<QuizAttempt> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('quiz_id')) {
+      context.handle(
+        _quizIdMeta,
+        quizId.isAcceptableOrUnknown(data['quiz_id']!, _quizIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_quizIdMeta);
+    }
+    if (data.containsKey('started_at')) {
+      context.handle(
+        _startedAtMeta,
+        startedAt.isAcceptableOrUnknown(data['started_at']!, _startedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startedAtMeta);
+    }
+    if (data.containsKey('ended_at')) {
+      context.handle(
+        _endedAtMeta,
+        endedAt.isAcceptableOrUnknown(data['ended_at']!, _endedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_endedAtMeta);
+    }
+    if (data.containsKey('correct_count')) {
+      context.handle(
+        _correctCountMeta,
+        correctCount.isAcceptableOrUnknown(
+          data['correct_count']!,
+          _correctCountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_correctCountMeta);
+    }
+    if (data.containsKey('total_count')) {
+      context.handle(
+        _totalCountMeta,
+        totalCount.isAcceptableOrUnknown(data['total_count']!, _totalCountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_totalCountMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  QuizAttempt map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return QuizAttempt(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      quizId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quiz_id'],
+      )!,
+      startedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}started_at'],
+      )!,
+      endedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}ended_at'],
+      )!,
+      correctCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}correct_count'],
+      )!,
+      totalCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_count'],
+      )!,
+    );
+  }
+
+  @override
+  $QuizAttemptsTable createAlias(String alias) {
+    return $QuizAttemptsTable(attachedDatabase, alias);
+  }
+}
+
+class QuizAttempt extends DataClass implements Insertable<QuizAttempt> {
+  final int id;
+  final int quizId;
+  final DateTime startedAt;
+  final DateTime endedAt;
+  final int correctCount;
+  final int totalCount;
+  const QuizAttempt({
+    required this.id,
+    required this.quizId,
+    required this.startedAt,
+    required this.endedAt,
+    required this.correctCount,
+    required this.totalCount,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['quiz_id'] = Variable<int>(quizId);
+    map['started_at'] = Variable<DateTime>(startedAt);
+    map['ended_at'] = Variable<DateTime>(endedAt);
+    map['correct_count'] = Variable<int>(correctCount);
+    map['total_count'] = Variable<int>(totalCount);
+    return map;
+  }
+
+  QuizAttemptsCompanion toCompanion(bool nullToAbsent) {
+    return QuizAttemptsCompanion(
+      id: Value(id),
+      quizId: Value(quizId),
+      startedAt: Value(startedAt),
+      endedAt: Value(endedAt),
+      correctCount: Value(correctCount),
+      totalCount: Value(totalCount),
+    );
+  }
+
+  factory QuizAttempt.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return QuizAttempt(
+      id: serializer.fromJson<int>(json['id']),
+      quizId: serializer.fromJson<int>(json['quizId']),
+      startedAt: serializer.fromJson<DateTime>(json['startedAt']),
+      endedAt: serializer.fromJson<DateTime>(json['endedAt']),
+      correctCount: serializer.fromJson<int>(json['correctCount']),
+      totalCount: serializer.fromJson<int>(json['totalCount']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'quizId': serializer.toJson<int>(quizId),
+      'startedAt': serializer.toJson<DateTime>(startedAt),
+      'endedAt': serializer.toJson<DateTime>(endedAt),
+      'correctCount': serializer.toJson<int>(correctCount),
+      'totalCount': serializer.toJson<int>(totalCount),
+    };
+  }
+
+  QuizAttempt copyWith({
+    int? id,
+    int? quizId,
+    DateTime? startedAt,
+    DateTime? endedAt,
+    int? correctCount,
+    int? totalCount,
+  }) => QuizAttempt(
+    id: id ?? this.id,
+    quizId: quizId ?? this.quizId,
+    startedAt: startedAt ?? this.startedAt,
+    endedAt: endedAt ?? this.endedAt,
+    correctCount: correctCount ?? this.correctCount,
+    totalCount: totalCount ?? this.totalCount,
+  );
+  QuizAttempt copyWithCompanion(QuizAttemptsCompanion data) {
+    return QuizAttempt(
+      id: data.id.present ? data.id.value : this.id,
+      quizId: data.quizId.present ? data.quizId.value : this.quizId,
+      startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
+      endedAt: data.endedAt.present ? data.endedAt.value : this.endedAt,
+      correctCount: data.correctCount.present
+          ? data.correctCount.value
+          : this.correctCount,
+      totalCount: data.totalCount.present
+          ? data.totalCount.value
+          : this.totalCount,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('QuizAttempt(')
+          ..write('id: $id, ')
+          ..write('quizId: $quizId, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('endedAt: $endedAt, ')
+          ..write('correctCount: $correctCount, ')
+          ..write('totalCount: $totalCount')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, quizId, startedAt, endedAt, correctCount, totalCount);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is QuizAttempt &&
+          other.id == this.id &&
+          other.quizId == this.quizId &&
+          other.startedAt == this.startedAt &&
+          other.endedAt == this.endedAt &&
+          other.correctCount == this.correctCount &&
+          other.totalCount == this.totalCount);
+}
+
+class QuizAttemptsCompanion extends UpdateCompanion<QuizAttempt> {
+  final Value<int> id;
+  final Value<int> quizId;
+  final Value<DateTime> startedAt;
+  final Value<DateTime> endedAt;
+  final Value<int> correctCount;
+  final Value<int> totalCount;
+  const QuizAttemptsCompanion({
+    this.id = const Value.absent(),
+    this.quizId = const Value.absent(),
+    this.startedAt = const Value.absent(),
+    this.endedAt = const Value.absent(),
+    this.correctCount = const Value.absent(),
+    this.totalCount = const Value.absent(),
+  });
+  QuizAttemptsCompanion.insert({
+    this.id = const Value.absent(),
+    required int quizId,
+    required DateTime startedAt,
+    required DateTime endedAt,
+    required int correctCount,
+    required int totalCount,
+  }) : quizId = Value(quizId),
+       startedAt = Value(startedAt),
+       endedAt = Value(endedAt),
+       correctCount = Value(correctCount),
+       totalCount = Value(totalCount);
+  static Insertable<QuizAttempt> custom({
+    Expression<int>? id,
+    Expression<int>? quizId,
+    Expression<DateTime>? startedAt,
+    Expression<DateTime>? endedAt,
+    Expression<int>? correctCount,
+    Expression<int>? totalCount,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (quizId != null) 'quiz_id': quizId,
+      if (startedAt != null) 'started_at': startedAt,
+      if (endedAt != null) 'ended_at': endedAt,
+      if (correctCount != null) 'correct_count': correctCount,
+      if (totalCount != null) 'total_count': totalCount,
+    });
+  }
+
+  QuizAttemptsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? quizId,
+    Value<DateTime>? startedAt,
+    Value<DateTime>? endedAt,
+    Value<int>? correctCount,
+    Value<int>? totalCount,
+  }) {
+    return QuizAttemptsCompanion(
+      id: id ?? this.id,
+      quizId: quizId ?? this.quizId,
+      startedAt: startedAt ?? this.startedAt,
+      endedAt: endedAt ?? this.endedAt,
+      correctCount: correctCount ?? this.correctCount,
+      totalCount: totalCount ?? this.totalCount,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (quizId.present) {
+      map['quiz_id'] = Variable<int>(quizId.value);
+    }
+    if (startedAt.present) {
+      map['started_at'] = Variable<DateTime>(startedAt.value);
+    }
+    if (endedAt.present) {
+      map['ended_at'] = Variable<DateTime>(endedAt.value);
+    }
+    if (correctCount.present) {
+      map['correct_count'] = Variable<int>(correctCount.value);
+    }
+    if (totalCount.present) {
+      map['total_count'] = Variable<int>(totalCount.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('QuizAttemptsCompanion(')
+          ..write('id: $id, ')
+          ..write('quizId: $quizId, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('endedAt: $endedAt, ')
+          ..write('correctCount: $correctCount, ')
+          ..write('totalCount: $totalCount')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDb extends GeneratedDatabase {
   _$AppDb(QueryExecutor e) : super(e);
   $AppDbManager get managers => $AppDbManager(this);
@@ -1929,6 +2337,7 @@ abstract class _$AppDb extends GeneratedDatabase {
   late final $QuizSectionsTable quizSections = $QuizSectionsTable(this);
   late final $QuizzesTable quizzes = $QuizzesTable(this);
   late final $QuestionsTable questions = $QuestionsTable(this);
+  late final $QuizAttemptsTable quizAttempts = $QuizAttemptsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1940,6 +2349,7 @@ abstract class _$AppDb extends GeneratedDatabase {
     quizSections,
     quizzes,
     questions,
+    quizAttempts,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -1963,6 +2373,13 @@ abstract class _$AppDb extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('questions', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'quizzes',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('quiz_attempts', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -3360,7 +3777,7 @@ final class $$QuizzesTableReferences
     );
   }
 
-  static MultiTypedResultKey<$QuestionsTable, List<parser.Question>>
+  static MultiTypedResultKey<$QuestionsTable, List<Question>>
   _questionsRefsTable(_$AppDb db) => MultiTypedResultKey.fromTable(
     db.questions,
     aliasName: $_aliasNameGenerator(db.quizzes.id, db.questions.quizId),
@@ -3373,6 +3790,24 @@ final class $$QuizzesTableReferences
     ).filter((f) => f.quizId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_questionsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$QuizAttemptsTable, List<QuizAttempt>>
+  _quizAttemptsRefsTable(_$AppDb db) => MultiTypedResultKey.fromTable(
+    db.quizAttempts,
+    aliasName: $_aliasNameGenerator(db.quizzes.id, db.quizAttempts.quizId),
+  );
+
+  $$QuizAttemptsTableProcessedTableManager get quizAttemptsRefs {
+    final manager = $$QuizAttemptsTableTableManager(
+      $_db,
+      $_db.quizAttempts,
+    ).filter((f) => f.quizId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_quizAttemptsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -3441,6 +3876,31 @@ class $$QuizzesTableFilterComposer extends Composer<_$AppDb, $QuizzesTable> {
           }) => $$QuestionsTableFilterComposer(
             $db: $db,
             $table: $db.questions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> quizAttemptsRefs(
+    Expression<bool> Function($$QuizAttemptsTableFilterComposer f) f,
+  ) {
+    final $$QuizAttemptsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.quizAttempts,
+      getReferencedColumn: (t) => t.quizId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$QuizAttemptsTableFilterComposer(
+            $db: $db,
+            $table: $db.quizAttempts,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -3563,6 +4023,31 @@ class $$QuizzesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> quizAttemptsRefs<T extends Object>(
+    Expression<T> Function($$QuizAttemptsTableAnnotationComposer a) f,
+  ) {
+    final $$QuizAttemptsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.quizAttempts,
+      getReferencedColumn: (t) => t.quizId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$QuizAttemptsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.quizAttempts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$QuizzesTableTableManager
@@ -3578,7 +4063,11 @@ class $$QuizzesTableTableManager
           $$QuizzesTableUpdateCompanionBuilder,
           (Quizze, $$QuizzesTableReferences),
           Quizze,
-          PrefetchHooks Function({bool sectionId, bool questionsRefs})
+          PrefetchHooks Function({
+            bool sectionId,
+            bool questionsRefs,
+            bool quizAttemptsRefs,
+          })
         > {
   $$QuizzesTableTableManager(_$AppDb db, $QuizzesTable table)
     : super(
@@ -3623,63 +4112,98 @@ class $$QuizzesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({sectionId = false, questionsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (questionsRefs) db.questions],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (sectionId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.sectionId,
-                                referencedTable: $$QuizzesTableReferences
-                                    ._sectionIdTable(db),
-                                referencedColumn: $$QuizzesTableReferences
-                                    ._sectionIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                sectionId = false,
+                questionsRefs = false,
+                quizAttemptsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (questionsRefs) db.questions,
+                    if (quizAttemptsRefs) db.quizAttempts,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (sectionId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.sectionId,
+                                    referencedTable: $$QuizzesTableReferences
+                                        ._sectionIdTable(db),
+                                    referencedColumn: $$QuizzesTableReferences
+                                        ._sectionIdTable(db)
+                                        .id,
+                                  )
+                                  as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (questionsRefs)
+                        await $_getPrefetchedData<
+                          Quizze,
+                          $QuizzesTable,
+                          Question
+                        >(
+                          currentTable: table,
+                          referencedTable: $$QuizzesTableReferences
+                              ._questionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$QuizzesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).questionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.quizId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (quizAttemptsRefs)
+                        await $_getPrefetchedData<
+                          Quizze,
+                          $QuizzesTable,
+                          QuizAttempt
+                        >(
+                          currentTable: table,
+                          referencedTable: $$QuizzesTableReferences
+                              ._quizAttemptsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$QuizzesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).quizAttemptsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.quizId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (questionsRefs)
-                    await $_getPrefetchedData<
-                      Quizze,
-                      $QuizzesTable,
-                      parser.Question
-                    >(
-                      currentTable: table,
-                      referencedTable: $$QuizzesTableReferences
-                          ._questionsRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$QuizzesTableReferences(db, table, p0).questionsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.quizId == item.id),
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -3696,7 +4220,11 @@ typedef $$QuizzesTableProcessedTableManager =
       $$QuizzesTableUpdateCompanionBuilder,
       (Quizze, $$QuizzesTableReferences),
       Quizze,
-      PrefetchHooks Function({bool sectionId, bool questionsRefs})
+      PrefetchHooks Function({
+        bool sectionId,
+        bool questionsRefs,
+        bool quizAttemptsRefs,
+      })
     >;
 typedef $$QuestionsTableCreateCompanionBuilder =
     QuestionsCompanion Function({
@@ -3718,7 +4246,7 @@ typedef $$QuestionsTableUpdateCompanionBuilder =
     });
 
 final class $$QuestionsTableReferences
-    extends BaseReferences<_$AppDb, $QuestionsTable, parser.Question> {
+    extends BaseReferences<_$AppDb, $QuestionsTable, Question> {
   $$QuestionsTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
   static $QuizzesTable _quizIdTable(_$AppDb db) => db.quizzes.createAlias(
@@ -3915,14 +4443,14 @@ class $$QuestionsTableTableManager
         RootTableManager<
           _$AppDb,
           $QuestionsTable,
-          parser.Question,
+          Question,
           $$QuestionsTableFilterComposer,
           $$QuestionsTableOrderingComposer,
           $$QuestionsTableAnnotationComposer,
           $$QuestionsTableCreateCompanionBuilder,
           $$QuestionsTableUpdateCompanionBuilder,
-          (parser.Question, $$QuestionsTableReferences),
-          parser.Question,
+          (Question, $$QuestionsTableReferences),
+          Question,
           PrefetchHooks Function({bool quizId})
         > {
   $$QuestionsTableTableManager(_$AppDb db, $QuestionsTable table)
@@ -4025,14 +4553,349 @@ typedef $$QuestionsTableProcessedTableManager =
     ProcessedTableManager<
       _$AppDb,
       $QuestionsTable,
-      parser.Question,
+      Question,
       $$QuestionsTableFilterComposer,
       $$QuestionsTableOrderingComposer,
       $$QuestionsTableAnnotationComposer,
       $$QuestionsTableCreateCompanionBuilder,
       $$QuestionsTableUpdateCompanionBuilder,
-      (parser.Question, $$QuestionsTableReferences),
-      parser.Question,
+      (Question, $$QuestionsTableReferences),
+      Question,
+      PrefetchHooks Function({bool quizId})
+    >;
+typedef $$QuizAttemptsTableCreateCompanionBuilder =
+    QuizAttemptsCompanion Function({
+      Value<int> id,
+      required int quizId,
+      required DateTime startedAt,
+      required DateTime endedAt,
+      required int correctCount,
+      required int totalCount,
+    });
+typedef $$QuizAttemptsTableUpdateCompanionBuilder =
+    QuizAttemptsCompanion Function({
+      Value<int> id,
+      Value<int> quizId,
+      Value<DateTime> startedAt,
+      Value<DateTime> endedAt,
+      Value<int> correctCount,
+      Value<int> totalCount,
+    });
+
+final class $$QuizAttemptsTableReferences
+    extends BaseReferences<_$AppDb, $QuizAttemptsTable, QuizAttempt> {
+  $$QuizAttemptsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $QuizzesTable _quizIdTable(_$AppDb db) => db.quizzes.createAlias(
+    $_aliasNameGenerator(db.quizAttempts.quizId, db.quizzes.id),
+  );
+
+  $$QuizzesTableProcessedTableManager get quizId {
+    final $_column = $_itemColumn<int>('quiz_id')!;
+
+    final manager = $$QuizzesTableTableManager(
+      $_db,
+      $_db.quizzes,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_quizIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$QuizAttemptsTableFilterComposer
+    extends Composer<_$AppDb, $QuizAttemptsTable> {
+  $$QuizAttemptsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get endedAt => $composableBuilder(
+    column: $table.endedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get correctCount => $composableBuilder(
+    column: $table.correctCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalCount => $composableBuilder(
+    column: $table.totalCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$QuizzesTableFilterComposer get quizId {
+    final $$QuizzesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.quizId,
+      referencedTable: $db.quizzes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$QuizzesTableFilterComposer(
+            $db: $db,
+            $table: $db.quizzes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$QuizAttemptsTableOrderingComposer
+    extends Composer<_$AppDb, $QuizAttemptsTable> {
+  $$QuizAttemptsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get endedAt => $composableBuilder(
+    column: $table.endedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get correctCount => $composableBuilder(
+    column: $table.correctCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalCount => $composableBuilder(
+    column: $table.totalCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$QuizzesTableOrderingComposer get quizId {
+    final $$QuizzesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.quizId,
+      referencedTable: $db.quizzes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$QuizzesTableOrderingComposer(
+            $db: $db,
+            $table: $db.quizzes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$QuizAttemptsTableAnnotationComposer
+    extends Composer<_$AppDb, $QuizAttemptsTable> {
+  $$QuizAttemptsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get startedAt =>
+      $composableBuilder(column: $table.startedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get endedAt =>
+      $composableBuilder(column: $table.endedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get correctCount => $composableBuilder(
+    column: $table.correctCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalCount => $composableBuilder(
+    column: $table.totalCount,
+    builder: (column) => column,
+  );
+
+  $$QuizzesTableAnnotationComposer get quizId {
+    final $$QuizzesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.quizId,
+      referencedTable: $db.quizzes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$QuizzesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.quizzes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$QuizAttemptsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDb,
+          $QuizAttemptsTable,
+          QuizAttempt,
+          $$QuizAttemptsTableFilterComposer,
+          $$QuizAttemptsTableOrderingComposer,
+          $$QuizAttemptsTableAnnotationComposer,
+          $$QuizAttemptsTableCreateCompanionBuilder,
+          $$QuizAttemptsTableUpdateCompanionBuilder,
+          (QuizAttempt, $$QuizAttemptsTableReferences),
+          QuizAttempt,
+          PrefetchHooks Function({bool quizId})
+        > {
+  $$QuizAttemptsTableTableManager(_$AppDb db, $QuizAttemptsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$QuizAttemptsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$QuizAttemptsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$QuizAttemptsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> quizId = const Value.absent(),
+                Value<DateTime> startedAt = const Value.absent(),
+                Value<DateTime> endedAt = const Value.absent(),
+                Value<int> correctCount = const Value.absent(),
+                Value<int> totalCount = const Value.absent(),
+              }) => QuizAttemptsCompanion(
+                id: id,
+                quizId: quizId,
+                startedAt: startedAt,
+                endedAt: endedAt,
+                correctCount: correctCount,
+                totalCount: totalCount,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int quizId,
+                required DateTime startedAt,
+                required DateTime endedAt,
+                required int correctCount,
+                required int totalCount,
+              }) => QuizAttemptsCompanion.insert(
+                id: id,
+                quizId: quizId,
+                startedAt: startedAt,
+                endedAt: endedAt,
+                correctCount: correctCount,
+                totalCount: totalCount,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$QuizAttemptsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({quizId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (quizId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.quizId,
+                                referencedTable: $$QuizAttemptsTableReferences
+                                    ._quizIdTable(db),
+                                referencedColumn: $$QuizAttemptsTableReferences
+                                    ._quizIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$QuizAttemptsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDb,
+      $QuizAttemptsTable,
+      QuizAttempt,
+      $$QuizAttemptsTableFilterComposer,
+      $$QuizAttemptsTableOrderingComposer,
+      $$QuizAttemptsTableAnnotationComposer,
+      $$QuizAttemptsTableCreateCompanionBuilder,
+      $$QuizAttemptsTableUpdateCompanionBuilder,
+      (QuizAttempt, $$QuizAttemptsTableReferences),
+      QuizAttempt,
       PrefetchHooks Function({bool quizId})
     >;
 
@@ -4051,4 +4914,6 @@ class $AppDbManager {
       $$QuizzesTableTableManager(_db, _db.quizzes);
   $$QuestionsTableTableManager get questions =>
       $$QuestionsTableTableManager(_db, _db.questions);
+  $$QuizAttemptsTableTableManager get quizAttempts =>
+      $$QuizAttemptsTableTableManager(_db, _db.quizAttempts);
 }

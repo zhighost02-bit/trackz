@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'data/app_db.dart';
 import 'data/calendar_repository.dart';
 
@@ -38,44 +39,102 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Calendar'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Align(
-              alignment: Alignment.center,
-              child: Text(
-                _selectedDate.toString().split(' ')[0],
-                style: const TextStyle(fontSize: 14),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final overlayStyle = isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
+    final gradient = isDark
+        ? const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF121816),
+              Color(0xFF0F1413),
+            ],
+          )
+        : LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.blue.shade50,
+              Colors.white,
+            ],
+          );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: gradient,
               ),
             ),
           ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // View switcher buttons
-          Padding(
-            padding: const EdgeInsets.all(12.0),
-            child: SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(label: Text('Month'), value: 0),
-                ButtonSegment(label: Text('Week'), value: 1),
-                ButtonSegment(label: Text('Day'), value: 2),
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            extendBodyBehindAppBar: true,
+            appBar: AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              surfaceTintColor: Colors.transparent,
+              title: const Text('Calendar'),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: Align(
+                    alignment: Alignment.center,
+                    child: Text(
+                      _selectedDate.toString().split(' ')[0],
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                  ),
+                ),
               ],
-              selected: {_viewMode},
-              onSelectionChanged: (Set<int> newSelection) {
-                setState(() {
-                  _viewMode = newSelection.first;
-                });
-              },
             ),
-          ),
-          // View content
-          Expanded(
-            child: _buildViewContent(),
+            body: Column(
+              children: [
+                SizedBox(height: kToolbarHeight + MediaQuery.of(context).padding.top),
+                // Header
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: Row(
+                    children: [
+                      Text(
+                        'Calendar',
+                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.white
+                              : Colors.black87,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // View switcher buttons
+                Padding(
+                  padding: const EdgeInsets.all(12.0),
+                  child: SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(label: Text('Month'), value: 0),
+                      ButtonSegment(label: Text('Week'), value: 1),
+                      ButtonSegment(label: Text('Day'), value: 2),
+                    ],
+                    selected: {_viewMode},
+                    onSelectionChanged: (Set<int> newSelection) {
+                      setState(() {
+                        _viewMode = newSelection.first;
+                      });
+                    },
+                  ),
+                ),
+                // View content
+                Expanded(
+                  child: _buildViewContent(),
+                ),
+              ],
+            ),
           ),
         ],
       ),
