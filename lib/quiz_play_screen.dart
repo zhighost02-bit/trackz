@@ -6,6 +6,12 @@ import 'quiz_results_screen.dart';
 
 import '../data/app_db.dart';
 
+enum SessionMode {
+  full,
+  wrongOnly,
+  custom,
+}
+
 class QuizPlayScreen extends StatefulWidget {
   final int quizId;
   final List<QuizQuestion>? overrideQuestions;
@@ -27,6 +33,14 @@ class _QuizPlayScreenState extends State<QuizPlayScreen>
   List<QuizQuestion> _questions = [];
   List<int?> _selectedIndexes = [];
   late final DateTime _startedAt;
+  late final Future<List<QuizQuestion>> _questionsFuture;
+  
+  // Streak tracking
+  int _currentStreak = 0;
+  int _bestStreak = 0;
+  
+  // Session tracking for pack streaks
+  late final SessionMode _sessionMode;
 
   @override
   void initState() {
@@ -36,16 +50,37 @@ class _QuizPlayScreenState extends State<QuizPlayScreen>
     if (override != null) {
       _questions = override;
       _selectedIndexes = List<int?>.filled(_questions.length, null);
+      _sessionMode = SessionMode.wrongOnly;
+      _questionsFuture = Future.value(override);
       return;
     }
 
-    appDb.getQuestionsByQuiz(widget.quizId).first.then((q) {
-      if (!mounted) return;
-      setState(() {
-        _questions = q;
-        _selectedIndexes = List<int?>.filled(_questions.length, null);
-      });
-    });
+    _sessionMode = SessionMode.full;
+    _questionsFuture = _loadQuestions();
+  }
+
+  Future<List<QuizQuestion>> _loadQuestions() async {
+    try {
+      debugPrint('Loading questions for quizId: ${widget.quizId}');
+      final questions = await appDb.getQuestionsByQuizOnce(widget.quizId);
+      debugPrint('Loaded ${questions.length} questions');
+      if (mounted) {
+        setState(() {
+          _questions = questions;
+          _selectedIndexes = List<int?>.filled(_questions.length, null);
+        });
+      }
+      return questions;
+    } catch (e, stackTrace) {
+      debugPrint('Error loading questions: $e');
+      debugPrint('Stack trace: $stackTrace');
+      if (mounted) {
+        setState(() {
+          _questions = []; // Keep empty to show error state
+        });
+      }
+      rethrow; // Re-throw to be caught by FutureBuilder
+    }
   }
 
   QuizQuestion get _q => _questions[_index];
@@ -75,147 +110,292 @@ class _QuizPlayScreenState extends State<QuizPlayScreen>
             ],
           );
 
-    if (_questions.isEmpty) {
-      return AnnotatedRegion<SystemUiOverlayStyle>(
-        value: overlayStyle,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: gradient,
+    return FutureBuilder<List<QuizQuestion>>(
+      future: _questionsFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: overlayStyle,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: gradient,
+                    ),
+                  ),
+                ),
+                Scaffold(
+                  backgroundColor: Colors.transparent,
+                  extendBodyBehindAppBar: true,
+                  appBar: AppBar(
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    scrolledUnderElevation: 0,
+                    surfaceTintColor: Colors.transparent,
+                    title: const Text('Quiz'),
+                  ),
+                  body: const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CircularProgressIndicator(),
+                        SizedBox(height: 16),
+                        Text('Loading questions...'),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: overlayStyle,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: gradient,
+                    ),
+                  ),
+                ),
+                Scaffold(
+                  backgroundColor: Colors.transparent,
+                  extendBodyBehindAppBar: true,
+                  appBar: AppBar(
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    scrolledUnderElevation: 0,
+                    surfaceTintColor: Colors.transparent,
+                    title: const Text('Quiz'),
+                  ),
+                  body: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            size: 64,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Failed to load questions',
+                            style: Theme.of(context).textTheme.headlineSmall,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${snapshot.error}',
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 24),
+                          ElevatedButton(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                            },
+                            child: const Text('Go Back'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        final questions = snapshot.data ?? [];
+        if (questions.isEmpty) {
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: overlayStyle,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: gradient,
+                    ),
+                  ),
+                ),
+                Scaffold(
+                  backgroundColor: Colors.transparent,
+                  extendBodyBehindAppBar: true,
+                  appBar: AppBar(
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    scrolledUnderElevation: 0,
+                    surfaceTintColor: Colors.transparent,
+                    title: const Text('Quiz'),
+                  ),
+                  body: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.quiz_outlined,
+                            size: 64,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'No questions available',
+                            style: Theme.of(context).textTheme.headlineSmall,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'This quiz pack doesn\'t have any questions yet.',
+                            style: TextStyle(color: Colors.grey),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 24),
+                          ElevatedButton(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                            },
+                            child: const Text('Go Back'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        // Success case - questions are loaded
+        // Update the _questions field for use by other methods
+        _questions = questions;
+        if (_selectedIndexes.length != questions.length) {
+          _selectedIndexes = List<int?>.filled(questions.length, null);
+        }
+        
+        final progressText = '${_index + 1} / ${questions.length}';
+        const title = 'Quiz';
+
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: gradient,
+                  ),
                 ),
               ),
-            ),
-            Scaffold(
-              backgroundColor: Colors.transparent,
-              extendBodyBehindAppBar: true,
-              appBar: AppBar(
+              Scaffold(
                 backgroundColor: Colors.transparent,
-                elevation: 0,
-                scrolledUnderElevation: 0,
-                surfaceTintColor: Colors.transparent,
-                title: const Text('Quiz'),
-              ),
-              body: const Center(
-                child: CircularProgressIndicator(),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final progressText = '${_index + 1} / ${_questions.length}';
-    const title = 'Quiz';
-
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: overlayStyle,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: gradient,
-              ),
-            ),
-          ),
-          Scaffold(
-            backgroundColor: Colors.transparent,
-            extendBodyBehindAppBar: true,
-            appBar: AppBar(
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              surfaceTintColor: Colors.transparent,
-              title: const Text('Quiz'),
-            ),
-            body: Padding(
-              padding: EdgeInsets.only(
-                top: MediaQuery.of(context).padding.top + kToolbarHeight,
-              ),
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Row(
+                extendBodyBehindAppBar: true,
+                appBar: AppBar(
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  scrolledUnderElevation: 0,
+                  surfaceTintColor: Colors.transparent,
+                  title: const Text('Quiz'),
+                ),
+                body: Padding(
+                  padding: EdgeInsets.only(
+                    top: MediaQuery.of(context).padding.top + kToolbarHeight,
+                  ),
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
                     children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                        ),
-                      ),
-                      Text(
-                        progressText,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                              color: (isDark ? Colors.white : Colors.black)
-                                  .withValues(alpha: 0.7),
-                              fontWeight: FontWeight.w700,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
                             ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _QuestionCard(
-                    question: _q.prompt,
-                    isDark: isDark,
-                  ),
-                  const SizedBox(height: 12),
-                  for (int i = 0; i < 4; i++) ...[
-                    _OptionCard(
-                      label: String.fromCharCode('A'.codeUnitAt(0) + i),
-                      text: _q.options[i],
-                      isDark: isDark,
-                      state: _optionState(i),
-                      onTap: () => _onSelect(i),
-                    ),
-                    if (i != 3) const SizedBox(height: 10),
-                  ],
-                  const SizedBox(height: 10),
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOut,
-                    child: _answered
-                        ? _ExplanationCard(
-                            explanation: _q.explanation,
-                            isDark: isDark,
-                            correct: _selectedIndex == _q.correctIndex,
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _index == 0 ? null : _prev,
-                          icon: const Icon(Icons.chevron_left),
-                          label: const Text('Prev'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: _answered ? _next : null,
-                          icon: const Icon(Icons.chevron_right),
-                          label: Text(
-                            _index == _questions.length - 1
-                                ? 'Finish'
-                                : 'Next',
                           ),
+                          Text(
+                            progressText,
+                            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                  color: (isDark ? Colors.white : Colors.black)
+                                      .withValues(alpha: 0.7),
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _QuestionCard(
+                        question: _q.prompt,
+                        isDark: isDark,
+                      ),
+                      const SizedBox(height: 12),
+                      for (int i = 0; i < 4; i++) ...[
+                        _OptionCard(
+                          label: String.fromCharCode('A'.codeUnitAt(0) + i),
+                          text: _q.options[i],
+                          isDark: isDark,
+                          state: _optionState(i),
+                          onTap: () => _onSelect(i),
                         ),
+                        if (i != 3) const SizedBox(height: 10),
+                      ],
+                      const SizedBox(height: 10),
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOut,
+                        child: _answered
+                            ? _ExplanationCard(
+                                explanation: _q.explanation,
+                                isDark: isDark,
+                                correct: _selectedIndex == _q.correctIndex,
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _index == 0 ? null : _prev,
+                              icon: const Icon(Icons.chevron_left),
+                              label: const Text('Prev'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: _answered ? _next : null,
+                              icon: const Icon(Icons.chevron_right),
+                              label: Text(
+                                _index == questions.length - 1
+                                    ? 'Finish'
+                                    : 'Next',
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -230,7 +410,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen>
       return _OptionVisualState.wrong;
     }
 
-    return _OptionVisualState.disabled;
+    return _OptionVisualState.idle;
   }
 
   void _onSelect(int i) {
@@ -239,6 +419,17 @@ class _QuizPlayScreenState extends State<QuizPlayScreen>
       _selectedIndex = i;
       if (_selectedIndexes.isNotEmpty && _index < _selectedIndexes.length) {
         _selectedIndexes[_index] = i;
+        
+        // Update streak tracking
+        final isCorrect = i == _q.correctIndex;
+        if (isCorrect) {
+          _currentStreak++;
+          if (_currentStreak > _bestStreak) {
+            _bestStreak = _currentStreak;
+          }
+        } else {
+          _currentStreak = 0;
+        }
       }
     });
   }
@@ -255,16 +446,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen>
     if (!_answered) return;
 
     if (_index >= _questions.length - 1) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => QuizResultsScreen(
-            quizId: widget.quizId,
-            allQuestions: _questions,
-            selectedIndexes: _selectedIndexes,
-            startedAt: _startedAt,
-          ),
-        ),
-      );
+      _updatePackStreakAndNavigate();
       return;
     }
 
@@ -272,6 +454,27 @@ class _QuizPlayScreenState extends State<QuizPlayScreen>
       _index++;
       _selectedIndex = null;
     });
+  }
+
+  Future<void> _updatePackStreakAndNavigate() async {
+    // Update pack's all-time best streak
+    if (_sessionMode == SessionMode.full || _sessionMode == SessionMode.wrongOnly) {
+      print('DEBUG: _updatePackStreakAndNavigate - quizId: ${widget.quizId}, sessionBestStreak: $_bestStreak');
+      // Update pack's best streak if this session's best streak is higher
+      await appDb.updatePackBestStreak(widget.quizId, _bestStreak);
+    }
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => QuizResultsScreen(
+          quizId: widget.quizId,
+          allQuestions: _questions,
+          selectedIndexes: _selectedIndexes,
+          startedAt: _startedAt,
+          bestStreak: _bestStreak,
+        ),
+      ),
+    );
   }
 }
 

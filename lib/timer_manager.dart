@@ -4,7 +4,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'main.dart';
 import 'package:flutter/widgets.dart';
-import 'foreground_task.dart';
 import 'data/app_db.dart';
 
 class TimerSession {
@@ -155,7 +154,7 @@ class TimerManager extends ChangeNotifier {
     await FlutterForegroundTask.startService(
       notificationTitle: session.folderName,
       notificationText: 'Studying: 0s',
-      callback: startCallback,
+      // callback: startCallback,
     );
   }
 
@@ -178,7 +177,7 @@ class TimerManager extends ChangeNotifier {
     }
 
     session.pause();
-    _stopForegroundTask();
+    // await _stopForegroundTask();
     _stopTimerNotification();
 
     // Keep session active and preserve elapsed time.
@@ -224,7 +223,7 @@ class TimerManager extends ChangeNotifier {
     // Reset is local: stop if running and set elapsed back to 0,
     // but keep the session active (do not finalize or save).
     session.reset();
-    _stopForegroundTask();
+    // await _stopForegroundTask();
     _stopTimerNotification();
     _timerStartTime = null;
     _lastElapsedSeconds = 0;
@@ -264,7 +263,7 @@ class TimerManager extends ChangeNotifier {
       _lastElapsedSeconds = alreadyElapsed;
 
       // Start foreground task for notifications
-      _startForegroundTask(session);
+      // _startForegroundTask(session);
 
       // Start timer notification
       _startTimerNotification(session);
@@ -390,7 +389,7 @@ class TimerManager extends ChangeNotifier {
       _currentActiveSession = null;
       _timerStartTime = null;
       _lastElapsedSeconds = 0;
-      await _stopForegroundTask();
+      // await _stopForegroundTask();
       _stopTimerNotification();
     }
 
@@ -446,7 +445,7 @@ class TimerManager extends ChangeNotifier {
     }
     _folderSessions.clear();
     _currentActiveSession = null;
-    FlutterForegroundTask.stopService();
+    // FlutterForegroundTask.stopService();
     super.dispose();
   }
 }

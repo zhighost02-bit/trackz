@@ -16,28 +16,36 @@ import 'achievements_screen.dart';
 import 'timer_manager.dart';
 import 'theme_provider.dart';
 import 'package:study_tracker/sound/sfx.dart';
+import 'achievement_toast_service.dart';
+import 'achievements_store.dart';
+import 'data/app_db.dart';
 
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
     FlutterLocalNotificationsPlugin();
 
+final GlobalKey<NavigatorState> rootNavKey = GlobalKey<NavigatorState>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  final db = AppDb();
+  appDb = db;
 
   // Initialize sound manager
   await SoundManager().initialize();
 
   // Initialize foreground task for background timer
-  FlutterForegroundTask.init(
-    androidNotificationOptions: AndroidNotificationOptions(
-      channelId: 'study_timer_channel',
-      channelName: 'Study Timer',
-      channelDescription: 'Shows study timer notifications',
-    ),
-    iosNotificationOptions: const IOSNotificationOptions(),
-    foregroundTaskOptions: ForegroundTaskOptions(
-      eventAction: ForegroundTaskEventAction.repeat(1000),
-    ),
-  );
+  // FlutterForegroundTask.init(
+  //   androidNotificationOptions: AndroidNotificationOptions(
+  //     channelId: 'study_timer_channel',
+  //     channelName: 'Study Timer',
+  //     channelDescription: 'Shows study timer notifications',
+  //   ),
+  //   iosNotificationOptions: const IOSNotificationOptions(),
+  //   foregroundTaskOptions: ForegroundTaskOptions(
+  //     eventAction: ForegroundTaskEventAction.repeat(1000),
+  //   ),
+  // );
 
   // Initialize local notifications
   const AndroidInitializationSettings initializationSettingsAndroid =
@@ -66,12 +74,17 @@ Future<void> main() async {
           AndroidFlutterLocalNotificationsPlugin>()
       ?.createNotificationChannel(channel);
 
+  // Initialize achievement toast service
+  AchievementToastService.init(rootNavKey);
+
   // Request notification permission on Android 13+.
   if (Platform.isAndroid) {
     try {
       await Permission.notification.request();
     } catch (_) {}
   }
+
+  await AchievementsStore.instance.init(db);
 
   runApp(const StudyTrackerApp());
 }
@@ -90,6 +103,7 @@ class StudyTrackerApp extends StatelessWidget {
         builder: (context, themeProvider, child) {
           return MaterialApp(
             debugShowCheckedModeBanner: false,
+            navigatorKey: rootNavKey,
             title: 'Study Tracker',
             theme: ThemeData(
               useMaterial3: true,

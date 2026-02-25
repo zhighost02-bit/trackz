@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'achievements_store.dart';
+import 'data/app_db.dart';
 import 'quiz_import_parser.dart' as parser;
-
-import '../data/app_db.dart';
-import '../quiz_models.dart';
 
 enum _SaveMode { newQuiz, existingQuiz }
 
@@ -264,6 +263,8 @@ class QuizImportPreviewScreen extends StatelessWidget {
                           final quizId = result.quizId ?? await appDb.createQuiz(result.sectionId, result.quizTitle!);
                           await appDb.insertQuestions(quizId, parseResult.questions);
                         });
+
+                        await AchievementsStore.instance.addQuestionsAdded(appDb, parseResult.questions.length);
 
                         if (!context.mounted) return;
                         Navigator.of(context).pop();

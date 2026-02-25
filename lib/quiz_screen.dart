@@ -10,6 +10,7 @@ import 'quiz_import_screen.dart';
 import 'theme_provider.dart';
 import 'services/export_service.dart';
 import 'services/import_service.dart';
+import 'progress_dashboard.dart';
 
 class QuizScreen extends StatefulWidget {
   const QuizScreen({super.key});
@@ -365,17 +366,27 @@ class _QuizScreenState extends State<QuizScreen> {
                   padding: EdgeInsets.only(
                     top: MediaQuery.of(context).padding.top + kToolbarHeight,
                   ),
-                  child: GridView.builder(
-                    padding: const EdgeInsets.all(16),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
-                      childAspectRatio: 1.0,
-                    ),
-                    itemCount: sections.length,
-                    itemBuilder: (context, index) {
-                      final section = sections[index];
+                  child: Column(
+                    children: [
+                      // Dashboard
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: ProgressDashboard(),
+                      ),
+                      
+                      // Sections Grid
+                      Expanded(
+                        child: GridView.builder(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 14,
+                            mainAxisSpacing: 14,
+                            childAspectRatio: 1.0,
+                          ),
+                          itemCount: sections.length,
+                          itemBuilder: (context, index) {
+                            final section = sections[index];
                       return _SectionCard(
                         section: section,
                         onTap: () {
@@ -467,13 +478,16 @@ class _QuizScreenState extends State<QuizScreen> {
                       );
                     },
                   ),
-                );
-              },
-            ),
-          ),
-        ],
+                ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
-    );
+    ],
+  ),
+);
   }
 }
 

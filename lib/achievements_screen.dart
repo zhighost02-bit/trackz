@@ -2,9 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'achievements_store.dart';
+import 'data/app_db.dart';
 
-class AchievementsScreen extends StatelessWidget {
+class AchievementsScreen extends StatefulWidget {
   const AchievementsScreen({super.key});
+
+  @override
+  State<AchievementsScreen> createState() => _AchievementsScreenState();
+}
+
+class _AchievementsScreenState extends State<AchievementsScreen> {
 
   String _formatDate(DateTime dt) {
     String two(int v) => v.toString().padLeft(2, '0');
@@ -58,6 +65,19 @@ class AchievementsScreen extends StatelessWidget {
     }
   }
 
+  late int _dailyAnswered = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDaily();
+  }
+
+  Future<void> _loadDaily() async {
+    _dailyAnswered = await appDb.getTotalAnsweredInDay(DateTime.now());
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -96,8 +116,6 @@ class AchievementsScreen extends StatelessWidget {
         builder: (context, _) {
           final store = AchievementsStore.instance;
 
-          final totalStudied = store.totalStudiedSeconds;
-
           final defs = AchievementsStore.achievementDefs.toList()
             ..sort((a, b) {
               final aUnlocked = store.isUnlocked(a.id);
@@ -107,7 +125,9 @@ class AchievementsScreen extends StatelessWidget {
               final rarityCmp = _rarityRank(b.rarity).compareTo(_rarityRank(a.rarity));
               if (rarityCmp != 0) return rarityCmp; // diamond -> bronze
 
-              return a.thresholdSeconds.compareTo(b.thresholdSeconds);
+              return a.threshold != null && b.threshold != null
+                  ? a.threshold!.compareTo(b.threshold!)
+                  : 0;
             });
 
           return ListView(
@@ -122,10 +142,6 @@ class AchievementsScreen extends StatelessWidget {
                       ? Colors.grey.shade400
                       : Colors.grey.shade700);
               final contentOpacity = unlocked ? 1.0 : 0.55;
-
-              final threshold = def.thresholdSeconds;
-              final clamped = totalStudied > threshold ? threshold : totalStudied;
-              final progress = threshold <= 0 ? 0.0 : (clamped / threshold).clamp(0.0, 1.0);
 
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -170,31 +186,55 @@ class AchievementsScreen extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 if (!unlocked) ...[
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'Progress: $clamped / $threshold sec',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: Theme.of(context).brightness == Brightness.dark
-                                          ? Colors.grey.shade300
-                                          : Colors.grey.shade700,
+                                  if (def.showProgress) ...[
+                                    const SizedBox(height: 8),
+                                    Builder(
+                                      builder: (context) {
+                                        final threshold = def.threshold ?? 1;
+                                        int currentValue;
+                                        if (def.id == 'getting_warm') {
+                                          currentValue = store.totalQuizSessions;
+                                        } else if (def.id == 'builder') {
+                                          currentValue = store.totalQuestionsAdded;
+                                        } else if (def.id == 'focused') {
+                                          currentValue = _dailyAnswered;
+                                        } else {
+                                          currentValue = store.totalQuestionsAnswered;
+                                        }
+                                        final clamped = currentValue > threshold ? threshold : currentValue;
+                                        final progress = threshold <= 0 ? 0.0 : (clamped / threshold).clamp(0.0, 1.0);
+                                        return Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Progress: $clamped / $threshold ${def.unit}',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: Theme.of(context).brightness == Brightness.dark
+                                                    ? Colors.grey.shade300
+                                                    : Colors.grey.shade700,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 6),
+                                            ClipRRect(
+                                              borderRadius: BorderRadius.circular(6),
+                                              child: LinearProgressIndicator(
+                                                value: progress,
+                                                minHeight: 6,
+                                                backgroundColor: Theme.of(context).brightness == Brightness.dark
+                                                    ? Colors.grey.shade700
+                                                    : Colors.grey.shade300,
+                                                valueColor: AlwaysStoppedAnimation<Color>(
+                                                  Theme.of(context).colorScheme.primary,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        );
+                                      },
                                     ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(6),
-                                    child: LinearProgressIndicator(
-                                      value: progress,
-                                      minHeight: 6,
-                                      backgroundColor: Theme.of(context).brightness == Brightness.dark
-                                          ? Colors.grey.shade700
-                                          : Colors.grey.shade300,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        Theme.of(context).colorScheme.primary,
-                                      ),
-                                    ),
-                                  ),
+                                  ],
                                 ],
                               ],
                             ),

@@ -1261,8 +1261,52 @@ class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, Quizze> {
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
+  static const VerificationMeta _currentStreakMeta = const VerificationMeta(
+    'currentStreak',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, sectionId, title, createdAt];
+  late final GeneratedColumn<int> currentStreak = GeneratedColumn<int>(
+    'current_streak',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _bestStreakMeta = const VerificationMeta(
+    'bestStreak',
+  );
+  @override
+  late final GeneratedColumn<int> bestStreak = GeneratedColumn<int>(
+    'best_streak',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _contentVersionMeta = const VerificationMeta(
+    'contentVersion',
+  );
+  @override
+  late final GeneratedColumn<int> contentVersion = GeneratedColumn<int>(
+    'content_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    sectionId,
+    title,
+    createdAt,
+    currentStreak,
+    bestStreak,
+    contentVersion,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1300,6 +1344,30 @@ class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, Quizze> {
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('current_streak')) {
+      context.handle(
+        _currentStreakMeta,
+        currentStreak.isAcceptableOrUnknown(
+          data['current_streak']!,
+          _currentStreakMeta,
+        ),
+      );
+    }
+    if (data.containsKey('best_streak')) {
+      context.handle(
+        _bestStreakMeta,
+        bestStreak.isAcceptableOrUnknown(data['best_streak']!, _bestStreakMeta),
+      );
+    }
+    if (data.containsKey('content_version')) {
+      context.handle(
+        _contentVersionMeta,
+        contentVersion.isAcceptableOrUnknown(
+          data['content_version']!,
+          _contentVersionMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1325,6 +1393,18 @@ class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, Quizze> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      currentStreak: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}current_streak'],
+      )!,
+      bestStreak: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}best_streak'],
+      )!,
+      contentVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}content_version'],
+      )!,
     );
   }
 
@@ -1339,11 +1419,17 @@ class Quizze extends DataClass implements Insertable<Quizze> {
   final int sectionId;
   final String title;
   final DateTime createdAt;
+  final int currentStreak;
+  final int bestStreak;
+  final int contentVersion;
   const Quizze({
     required this.id,
     required this.sectionId,
     required this.title,
     required this.createdAt,
+    required this.currentStreak,
+    required this.bestStreak,
+    required this.contentVersion,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1352,6 +1438,9 @@ class Quizze extends DataClass implements Insertable<Quizze> {
     map['section_id'] = Variable<int>(sectionId);
     map['title'] = Variable<String>(title);
     map['created_at'] = Variable<DateTime>(createdAt);
+    map['current_streak'] = Variable<int>(currentStreak);
+    map['best_streak'] = Variable<int>(bestStreak);
+    map['content_version'] = Variable<int>(contentVersion);
     return map;
   }
 
@@ -1361,6 +1450,9 @@ class Quizze extends DataClass implements Insertable<Quizze> {
       sectionId: Value(sectionId),
       title: Value(title),
       createdAt: Value(createdAt),
+      currentStreak: Value(currentStreak),
+      bestStreak: Value(bestStreak),
+      contentVersion: Value(contentVersion),
     );
   }
 
@@ -1374,6 +1466,9 @@ class Quizze extends DataClass implements Insertable<Quizze> {
       sectionId: serializer.fromJson<int>(json['sectionId']),
       title: serializer.fromJson<String>(json['title']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      currentStreak: serializer.fromJson<int>(json['currentStreak']),
+      bestStreak: serializer.fromJson<int>(json['bestStreak']),
+      contentVersion: serializer.fromJson<int>(json['contentVersion']),
     );
   }
   @override
@@ -1384,6 +1479,9 @@ class Quizze extends DataClass implements Insertable<Quizze> {
       'sectionId': serializer.toJson<int>(sectionId),
       'title': serializer.toJson<String>(title),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'currentStreak': serializer.toJson<int>(currentStreak),
+      'bestStreak': serializer.toJson<int>(bestStreak),
+      'contentVersion': serializer.toJson<int>(contentVersion),
     };
   }
 
@@ -1392,11 +1490,17 @@ class Quizze extends DataClass implements Insertable<Quizze> {
     int? sectionId,
     String? title,
     DateTime? createdAt,
+    int? currentStreak,
+    int? bestStreak,
+    int? contentVersion,
   }) => Quizze(
     id: id ?? this.id,
     sectionId: sectionId ?? this.sectionId,
     title: title ?? this.title,
     createdAt: createdAt ?? this.createdAt,
+    currentStreak: currentStreak ?? this.currentStreak,
+    bestStreak: bestStreak ?? this.bestStreak,
+    contentVersion: contentVersion ?? this.contentVersion,
   );
   Quizze copyWithCompanion(QuizzesCompanion data) {
     return Quizze(
@@ -1404,6 +1508,15 @@ class Quizze extends DataClass implements Insertable<Quizze> {
       sectionId: data.sectionId.present ? data.sectionId.value : this.sectionId,
       title: data.title.present ? data.title.value : this.title,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      currentStreak: data.currentStreak.present
+          ? data.currentStreak.value
+          : this.currentStreak,
+      bestStreak: data.bestStreak.present
+          ? data.bestStreak.value
+          : this.bestStreak,
+      contentVersion: data.contentVersion.present
+          ? data.contentVersion.value
+          : this.contentVersion,
     );
   }
 
@@ -1413,13 +1526,24 @@ class Quizze extends DataClass implements Insertable<Quizze> {
           ..write('id: $id, ')
           ..write('sectionId: $sectionId, ')
           ..write('title: $title, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('currentStreak: $currentStreak, ')
+          ..write('bestStreak: $bestStreak, ')
+          ..write('contentVersion: $contentVersion')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, sectionId, title, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    sectionId,
+    title,
+    createdAt,
+    currentStreak,
+    bestStreak,
+    contentVersion,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1427,7 +1551,10 @@ class Quizze extends DataClass implements Insertable<Quizze> {
           other.id == this.id &&
           other.sectionId == this.sectionId &&
           other.title == this.title &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.currentStreak == this.currentStreak &&
+          other.bestStreak == this.bestStreak &&
+          other.contentVersion == this.contentVersion);
 }
 
 class QuizzesCompanion extends UpdateCompanion<Quizze> {
@@ -1435,17 +1562,26 @@ class QuizzesCompanion extends UpdateCompanion<Quizze> {
   final Value<int> sectionId;
   final Value<String> title;
   final Value<DateTime> createdAt;
+  final Value<int> currentStreak;
+  final Value<int> bestStreak;
+  final Value<int> contentVersion;
   const QuizzesCompanion({
     this.id = const Value.absent(),
     this.sectionId = const Value.absent(),
     this.title = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.currentStreak = const Value.absent(),
+    this.bestStreak = const Value.absent(),
+    this.contentVersion = const Value.absent(),
   });
   QuizzesCompanion.insert({
     this.id = const Value.absent(),
     required int sectionId,
     required String title,
     this.createdAt = const Value.absent(),
+    this.currentStreak = const Value.absent(),
+    this.bestStreak = const Value.absent(),
+    this.contentVersion = const Value.absent(),
   }) : sectionId = Value(sectionId),
        title = Value(title);
   static Insertable<Quizze> custom({
@@ -1453,12 +1589,18 @@ class QuizzesCompanion extends UpdateCompanion<Quizze> {
     Expression<int>? sectionId,
     Expression<String>? title,
     Expression<DateTime>? createdAt,
+    Expression<int>? currentStreak,
+    Expression<int>? bestStreak,
+    Expression<int>? contentVersion,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (sectionId != null) 'section_id': sectionId,
       if (title != null) 'title': title,
       if (createdAt != null) 'created_at': createdAt,
+      if (currentStreak != null) 'current_streak': currentStreak,
+      if (bestStreak != null) 'best_streak': bestStreak,
+      if (contentVersion != null) 'content_version': contentVersion,
     });
   }
 
@@ -1467,12 +1609,18 @@ class QuizzesCompanion extends UpdateCompanion<Quizze> {
     Value<int>? sectionId,
     Value<String>? title,
     Value<DateTime>? createdAt,
+    Value<int>? currentStreak,
+    Value<int>? bestStreak,
+    Value<int>? contentVersion,
   }) {
     return QuizzesCompanion(
       id: id ?? this.id,
       sectionId: sectionId ?? this.sectionId,
       title: title ?? this.title,
       createdAt: createdAt ?? this.createdAt,
+      currentStreak: currentStreak ?? this.currentStreak,
+      bestStreak: bestStreak ?? this.bestStreak,
+      contentVersion: contentVersion ?? this.contentVersion,
     );
   }
 
@@ -1491,6 +1639,15 @@ class QuizzesCompanion extends UpdateCompanion<Quizze> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (currentStreak.present) {
+      map['current_streak'] = Variable<int>(currentStreak.value);
+    }
+    if (bestStreak.present) {
+      map['best_streak'] = Variable<int>(bestStreak.value);
+    }
+    if (contentVersion.present) {
+      map['content_version'] = Variable<int>(contentVersion.value);
+    }
     return map;
   }
 
@@ -1500,7 +1657,10 @@ class QuizzesCompanion extends UpdateCompanion<Quizze> {
           ..write('id: $id, ')
           ..write('sectionId: $sectionId, ')
           ..write('title: $title, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('currentStreak: $currentStreak, ')
+          ..write('bestStreak: $bestStreak, ')
+          ..write('contentVersion: $contentVersion')
           ..write(')'))
         .toString();
   }
@@ -1579,6 +1739,18 @@ class $QuestionsTable extends Questions
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1587,6 +1759,7 @@ class $QuestionsTable extends Questions
     optionsJson,
     correctIndex,
     explanation,
+    createdAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1652,6 +1825,12 @@ class $QuestionsTable extends Questions
     } else if (isInserting) {
       context.missing(_explanationMeta);
     }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
     return context;
   }
 
@@ -1685,6 +1864,10 @@ class $QuestionsTable extends Questions
         DriftSqlType.string,
         data['${effectivePrefix}explanation'],
       )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
     );
   }
 
@@ -1701,6 +1884,7 @@ class Question extends DataClass implements Insertable<Question> {
   final String optionsJson;
   final int correctIndex;
   final String explanation;
+  final DateTime createdAt;
   const Question({
     required this.id,
     required this.quizId,
@@ -1708,6 +1892,7 @@ class Question extends DataClass implements Insertable<Question> {
     required this.optionsJson,
     required this.correctIndex,
     required this.explanation,
+    required this.createdAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1718,6 +1903,7 @@ class Question extends DataClass implements Insertable<Question> {
     map['options_json'] = Variable<String>(optionsJson);
     map['correct_index'] = Variable<int>(correctIndex);
     map['explanation'] = Variable<String>(explanation);
+    map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
 
@@ -1729,6 +1915,7 @@ class Question extends DataClass implements Insertable<Question> {
       optionsJson: Value(optionsJson),
       correctIndex: Value(correctIndex),
       explanation: Value(explanation),
+      createdAt: Value(createdAt),
     );
   }
 
@@ -1744,6 +1931,7 @@ class Question extends DataClass implements Insertable<Question> {
       optionsJson: serializer.fromJson<String>(json['optionsJson']),
       correctIndex: serializer.fromJson<int>(json['correctIndex']),
       explanation: serializer.fromJson<String>(json['explanation']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
   @override
@@ -1756,6 +1944,7 @@ class Question extends DataClass implements Insertable<Question> {
       'optionsJson': serializer.toJson<String>(optionsJson),
       'correctIndex': serializer.toJson<int>(correctIndex),
       'explanation': serializer.toJson<String>(explanation),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
 
@@ -1766,6 +1955,7 @@ class Question extends DataClass implements Insertable<Question> {
     String? optionsJson,
     int? correctIndex,
     String? explanation,
+    DateTime? createdAt,
   }) => Question(
     id: id ?? this.id,
     quizId: quizId ?? this.quizId,
@@ -1773,6 +1963,7 @@ class Question extends DataClass implements Insertable<Question> {
     optionsJson: optionsJson ?? this.optionsJson,
     correctIndex: correctIndex ?? this.correctIndex,
     explanation: explanation ?? this.explanation,
+    createdAt: createdAt ?? this.createdAt,
   );
   Question copyWithCompanion(QuestionsCompanion data) {
     return Question(
@@ -1788,6 +1979,7 @@ class Question extends DataClass implements Insertable<Question> {
       explanation: data.explanation.present
           ? data.explanation.value
           : this.explanation,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
 
@@ -1799,14 +1991,22 @@ class Question extends DataClass implements Insertable<Question> {
           ..write('prompt: $prompt, ')
           ..write('optionsJson: $optionsJson, ')
           ..write('correctIndex: $correctIndex, ')
-          ..write('explanation: $explanation')
+          ..write('explanation: $explanation, ')
+          ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, quizId, prompt, optionsJson, correctIndex, explanation);
+  int get hashCode => Object.hash(
+    id,
+    quizId,
+    prompt,
+    optionsJson,
+    correctIndex,
+    explanation,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1816,7 +2016,8 @@ class Question extends DataClass implements Insertable<Question> {
           other.prompt == this.prompt &&
           other.optionsJson == this.optionsJson &&
           other.correctIndex == this.correctIndex &&
-          other.explanation == this.explanation);
+          other.explanation == this.explanation &&
+          other.createdAt == this.createdAt);
 }
 
 class QuestionsCompanion extends UpdateCompanion<Question> {
@@ -1826,6 +2027,7 @@ class QuestionsCompanion extends UpdateCompanion<Question> {
   final Value<String> optionsJson;
   final Value<int> correctIndex;
   final Value<String> explanation;
+  final Value<DateTime> createdAt;
   const QuestionsCompanion({
     this.id = const Value.absent(),
     this.quizId = const Value.absent(),
@@ -1833,6 +2035,7 @@ class QuestionsCompanion extends UpdateCompanion<Question> {
     this.optionsJson = const Value.absent(),
     this.correctIndex = const Value.absent(),
     this.explanation = const Value.absent(),
+    this.createdAt = const Value.absent(),
   });
   QuestionsCompanion.insert({
     this.id = const Value.absent(),
@@ -1841,6 +2044,7 @@ class QuestionsCompanion extends UpdateCompanion<Question> {
     required String optionsJson,
     required int correctIndex,
     required String explanation,
+    this.createdAt = const Value.absent(),
   }) : quizId = Value(quizId),
        prompt = Value(prompt),
        optionsJson = Value(optionsJson),
@@ -1853,6 +2057,7 @@ class QuestionsCompanion extends UpdateCompanion<Question> {
     Expression<String>? optionsJson,
     Expression<int>? correctIndex,
     Expression<String>? explanation,
+    Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1861,6 +2066,7 @@ class QuestionsCompanion extends UpdateCompanion<Question> {
       if (optionsJson != null) 'options_json': optionsJson,
       if (correctIndex != null) 'correct_index': correctIndex,
       if (explanation != null) 'explanation': explanation,
+      if (createdAt != null) 'created_at': createdAt,
     });
   }
 
@@ -1871,6 +2077,7 @@ class QuestionsCompanion extends UpdateCompanion<Question> {
     Value<String>? optionsJson,
     Value<int>? correctIndex,
     Value<String>? explanation,
+    Value<DateTime>? createdAt,
   }) {
     return QuestionsCompanion(
       id: id ?? this.id,
@@ -1879,6 +2086,7 @@ class QuestionsCompanion extends UpdateCompanion<Question> {
       optionsJson: optionsJson ?? this.optionsJson,
       correctIndex: correctIndex ?? this.correctIndex,
       explanation: explanation ?? this.explanation,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 
@@ -1903,6 +2111,9 @@ class QuestionsCompanion extends UpdateCompanion<Question> {
     if (explanation.present) {
       map['explanation'] = Variable<String>(explanation.value);
     }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
     return map;
   }
 
@@ -1914,7 +2125,8 @@ class QuestionsCompanion extends UpdateCompanion<Question> {
           ..write('prompt: $prompt, ')
           ..write('optionsJson: $optionsJson, ')
           ..write('correctIndex: $correctIndex, ')
-          ..write('explanation: $explanation')
+          ..write('explanation: $explanation, ')
+          ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
@@ -2328,6 +2540,496 @@ class QuizAttemptsCompanion extends UpdateCompanion<QuizAttempt> {
   }
 }
 
+class $AchievementsTable extends Achievements
+    with TableInfo<$AchievementsTable, Achievement> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AchievementsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _unlockedMeta = const VerificationMeta(
+    'unlocked',
+  );
+  @override
+  late final GeneratedColumn<bool> unlocked = GeneratedColumn<bool>(
+    'unlocked',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("unlocked" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _unlockedAtMeta = const VerificationMeta(
+    'unlockedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> unlockedAt = GeneratedColumn<DateTime>(
+    'unlocked_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _totalStudiedSecondsMeta =
+      const VerificationMeta('totalStudiedSeconds');
+  @override
+  late final GeneratedColumn<int> totalStudiedSeconds = GeneratedColumn<int>(
+    'total_studied_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _totalQuestionsAnsweredMeta =
+      const VerificationMeta('totalQuestionsAnswered');
+  @override
+  late final GeneratedColumn<int> totalQuestionsAnswered = GeneratedColumn<int>(
+    'total_questions_answered',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _totalQuizSessionsMeta = const VerificationMeta(
+    'totalQuizSessions',
+  );
+  @override
+  late final GeneratedColumn<int> totalQuizSessions = GeneratedColumn<int>(
+    'total_quiz_sessions',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _totalQuestionsAddedMeta =
+      const VerificationMeta('totalQuestionsAdded');
+  @override
+  late final GeneratedColumn<int> totalQuestionsAdded = GeneratedColumn<int>(
+    'total_questions_added',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    unlocked,
+    unlockedAt,
+    totalStudiedSeconds,
+    totalQuestionsAnswered,
+    totalQuizSessions,
+    totalQuestionsAdded,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'achievements';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Achievement> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('unlocked')) {
+      context.handle(
+        _unlockedMeta,
+        unlocked.isAcceptableOrUnknown(data['unlocked']!, _unlockedMeta),
+      );
+    }
+    if (data.containsKey('unlocked_at')) {
+      context.handle(
+        _unlockedAtMeta,
+        unlockedAt.isAcceptableOrUnknown(data['unlocked_at']!, _unlockedAtMeta),
+      );
+    }
+    if (data.containsKey('total_studied_seconds')) {
+      context.handle(
+        _totalStudiedSecondsMeta,
+        totalStudiedSeconds.isAcceptableOrUnknown(
+          data['total_studied_seconds']!,
+          _totalStudiedSecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_questions_answered')) {
+      context.handle(
+        _totalQuestionsAnsweredMeta,
+        totalQuestionsAnswered.isAcceptableOrUnknown(
+          data['total_questions_answered']!,
+          _totalQuestionsAnsweredMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_quiz_sessions')) {
+      context.handle(
+        _totalQuizSessionsMeta,
+        totalQuizSessions.isAcceptableOrUnknown(
+          data['total_quiz_sessions']!,
+          _totalQuizSessionsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_questions_added')) {
+      context.handle(
+        _totalQuestionsAddedMeta,
+        totalQuestionsAdded.isAcceptableOrUnknown(
+          data['total_questions_added']!,
+          _totalQuestionsAddedMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Achievement map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Achievement(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      unlocked: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}unlocked'],
+      )!,
+      unlockedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}unlocked_at'],
+      ),
+      totalStudiedSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_studied_seconds'],
+      )!,
+      totalQuestionsAnswered: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_questions_answered'],
+      )!,
+      totalQuizSessions: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_quiz_sessions'],
+      )!,
+      totalQuestionsAdded: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_questions_added'],
+      )!,
+    );
+  }
+
+  @override
+  $AchievementsTable createAlias(String alias) {
+    return $AchievementsTable(attachedDatabase, alias);
+  }
+}
+
+class Achievement extends DataClass implements Insertable<Achievement> {
+  final String id;
+  final bool unlocked;
+  final DateTime? unlockedAt;
+  final int totalStudiedSeconds;
+  final int totalQuestionsAnswered;
+  final int totalQuizSessions;
+  final int totalQuestionsAdded;
+  const Achievement({
+    required this.id,
+    required this.unlocked,
+    this.unlockedAt,
+    required this.totalStudiedSeconds,
+    required this.totalQuestionsAnswered,
+    required this.totalQuizSessions,
+    required this.totalQuestionsAdded,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['unlocked'] = Variable<bool>(unlocked);
+    if (!nullToAbsent || unlockedAt != null) {
+      map['unlocked_at'] = Variable<DateTime>(unlockedAt);
+    }
+    map['total_studied_seconds'] = Variable<int>(totalStudiedSeconds);
+    map['total_questions_answered'] = Variable<int>(totalQuestionsAnswered);
+    map['total_quiz_sessions'] = Variable<int>(totalQuizSessions);
+    map['total_questions_added'] = Variable<int>(totalQuestionsAdded);
+    return map;
+  }
+
+  AchievementsCompanion toCompanion(bool nullToAbsent) {
+    return AchievementsCompanion(
+      id: Value(id),
+      unlocked: Value(unlocked),
+      unlockedAt: unlockedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(unlockedAt),
+      totalStudiedSeconds: Value(totalStudiedSeconds),
+      totalQuestionsAnswered: Value(totalQuestionsAnswered),
+      totalQuizSessions: Value(totalQuizSessions),
+      totalQuestionsAdded: Value(totalQuestionsAdded),
+    );
+  }
+
+  factory Achievement.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Achievement(
+      id: serializer.fromJson<String>(json['id']),
+      unlocked: serializer.fromJson<bool>(json['unlocked']),
+      unlockedAt: serializer.fromJson<DateTime?>(json['unlockedAt']),
+      totalStudiedSeconds: serializer.fromJson<int>(
+        json['totalStudiedSeconds'],
+      ),
+      totalQuestionsAnswered: serializer.fromJson<int>(
+        json['totalQuestionsAnswered'],
+      ),
+      totalQuizSessions: serializer.fromJson<int>(json['totalQuizSessions']),
+      totalQuestionsAdded: serializer.fromJson<int>(
+        json['totalQuestionsAdded'],
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'unlocked': serializer.toJson<bool>(unlocked),
+      'unlockedAt': serializer.toJson<DateTime?>(unlockedAt),
+      'totalStudiedSeconds': serializer.toJson<int>(totalStudiedSeconds),
+      'totalQuestionsAnswered': serializer.toJson<int>(totalQuestionsAnswered),
+      'totalQuizSessions': serializer.toJson<int>(totalQuizSessions),
+      'totalQuestionsAdded': serializer.toJson<int>(totalQuestionsAdded),
+    };
+  }
+
+  Achievement copyWith({
+    String? id,
+    bool? unlocked,
+    Value<DateTime?> unlockedAt = const Value.absent(),
+    int? totalStudiedSeconds,
+    int? totalQuestionsAnswered,
+    int? totalQuizSessions,
+    int? totalQuestionsAdded,
+  }) => Achievement(
+    id: id ?? this.id,
+    unlocked: unlocked ?? this.unlocked,
+    unlockedAt: unlockedAt.present ? unlockedAt.value : this.unlockedAt,
+    totalStudiedSeconds: totalStudiedSeconds ?? this.totalStudiedSeconds,
+    totalQuestionsAnswered:
+        totalQuestionsAnswered ?? this.totalQuestionsAnswered,
+    totalQuizSessions: totalQuizSessions ?? this.totalQuizSessions,
+    totalQuestionsAdded: totalQuestionsAdded ?? this.totalQuestionsAdded,
+  );
+  Achievement copyWithCompanion(AchievementsCompanion data) {
+    return Achievement(
+      id: data.id.present ? data.id.value : this.id,
+      unlocked: data.unlocked.present ? data.unlocked.value : this.unlocked,
+      unlockedAt: data.unlockedAt.present
+          ? data.unlockedAt.value
+          : this.unlockedAt,
+      totalStudiedSeconds: data.totalStudiedSeconds.present
+          ? data.totalStudiedSeconds.value
+          : this.totalStudiedSeconds,
+      totalQuestionsAnswered: data.totalQuestionsAnswered.present
+          ? data.totalQuestionsAnswered.value
+          : this.totalQuestionsAnswered,
+      totalQuizSessions: data.totalQuizSessions.present
+          ? data.totalQuizSessions.value
+          : this.totalQuizSessions,
+      totalQuestionsAdded: data.totalQuestionsAdded.present
+          ? data.totalQuestionsAdded.value
+          : this.totalQuestionsAdded,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Achievement(')
+          ..write('id: $id, ')
+          ..write('unlocked: $unlocked, ')
+          ..write('unlockedAt: $unlockedAt, ')
+          ..write('totalStudiedSeconds: $totalStudiedSeconds, ')
+          ..write('totalQuestionsAnswered: $totalQuestionsAnswered, ')
+          ..write('totalQuizSessions: $totalQuizSessions, ')
+          ..write('totalQuestionsAdded: $totalQuestionsAdded')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    unlocked,
+    unlockedAt,
+    totalStudiedSeconds,
+    totalQuestionsAnswered,
+    totalQuizSessions,
+    totalQuestionsAdded,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Achievement &&
+          other.id == this.id &&
+          other.unlocked == this.unlocked &&
+          other.unlockedAt == this.unlockedAt &&
+          other.totalStudiedSeconds == this.totalStudiedSeconds &&
+          other.totalQuestionsAnswered == this.totalQuestionsAnswered &&
+          other.totalQuizSessions == this.totalQuizSessions &&
+          other.totalQuestionsAdded == this.totalQuestionsAdded);
+}
+
+class AchievementsCompanion extends UpdateCompanion<Achievement> {
+  final Value<String> id;
+  final Value<bool> unlocked;
+  final Value<DateTime?> unlockedAt;
+  final Value<int> totalStudiedSeconds;
+  final Value<int> totalQuestionsAnswered;
+  final Value<int> totalQuizSessions;
+  final Value<int> totalQuestionsAdded;
+  final Value<int> rowid;
+  const AchievementsCompanion({
+    this.id = const Value.absent(),
+    this.unlocked = const Value.absent(),
+    this.unlockedAt = const Value.absent(),
+    this.totalStudiedSeconds = const Value.absent(),
+    this.totalQuestionsAnswered = const Value.absent(),
+    this.totalQuizSessions = const Value.absent(),
+    this.totalQuestionsAdded = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AchievementsCompanion.insert({
+    required String id,
+    this.unlocked = const Value.absent(),
+    this.unlockedAt = const Value.absent(),
+    this.totalStudiedSeconds = const Value.absent(),
+    this.totalQuestionsAnswered = const Value.absent(),
+    this.totalQuizSessions = const Value.absent(),
+    this.totalQuestionsAdded = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id);
+  static Insertable<Achievement> custom({
+    Expression<String>? id,
+    Expression<bool>? unlocked,
+    Expression<DateTime>? unlockedAt,
+    Expression<int>? totalStudiedSeconds,
+    Expression<int>? totalQuestionsAnswered,
+    Expression<int>? totalQuizSessions,
+    Expression<int>? totalQuestionsAdded,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (unlocked != null) 'unlocked': unlocked,
+      if (unlockedAt != null) 'unlocked_at': unlockedAt,
+      if (totalStudiedSeconds != null)
+        'total_studied_seconds': totalStudiedSeconds,
+      if (totalQuestionsAnswered != null)
+        'total_questions_answered': totalQuestionsAnswered,
+      if (totalQuizSessions != null) 'total_quiz_sessions': totalQuizSessions,
+      if (totalQuestionsAdded != null)
+        'total_questions_added': totalQuestionsAdded,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AchievementsCompanion copyWith({
+    Value<String>? id,
+    Value<bool>? unlocked,
+    Value<DateTime?>? unlockedAt,
+    Value<int>? totalStudiedSeconds,
+    Value<int>? totalQuestionsAnswered,
+    Value<int>? totalQuizSessions,
+    Value<int>? totalQuestionsAdded,
+    Value<int>? rowid,
+  }) {
+    return AchievementsCompanion(
+      id: id ?? this.id,
+      unlocked: unlocked ?? this.unlocked,
+      unlockedAt: unlockedAt ?? this.unlockedAt,
+      totalStudiedSeconds: totalStudiedSeconds ?? this.totalStudiedSeconds,
+      totalQuestionsAnswered:
+          totalQuestionsAnswered ?? this.totalQuestionsAnswered,
+      totalQuizSessions: totalQuizSessions ?? this.totalQuizSessions,
+      totalQuestionsAdded: totalQuestionsAdded ?? this.totalQuestionsAdded,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (unlocked.present) {
+      map['unlocked'] = Variable<bool>(unlocked.value);
+    }
+    if (unlockedAt.present) {
+      map['unlocked_at'] = Variable<DateTime>(unlockedAt.value);
+    }
+    if (totalStudiedSeconds.present) {
+      map['total_studied_seconds'] = Variable<int>(totalStudiedSeconds.value);
+    }
+    if (totalQuestionsAnswered.present) {
+      map['total_questions_answered'] = Variable<int>(
+        totalQuestionsAnswered.value,
+      );
+    }
+    if (totalQuizSessions.present) {
+      map['total_quiz_sessions'] = Variable<int>(totalQuizSessions.value);
+    }
+    if (totalQuestionsAdded.present) {
+      map['total_questions_added'] = Variable<int>(totalQuestionsAdded.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AchievementsCompanion(')
+          ..write('id: $id, ')
+          ..write('unlocked: $unlocked, ')
+          ..write('unlockedAt: $unlockedAt, ')
+          ..write('totalStudiedSeconds: $totalStudiedSeconds, ')
+          ..write('totalQuestionsAnswered: $totalQuestionsAnswered, ')
+          ..write('totalQuizSessions: $totalQuizSessions, ')
+          ..write('totalQuestionsAdded: $totalQuestionsAdded, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDb extends GeneratedDatabase {
   _$AppDb(QueryExecutor e) : super(e);
   $AppDbManager get managers => $AppDbManager(this);
@@ -2338,6 +3040,7 @@ abstract class _$AppDb extends GeneratedDatabase {
   late final $QuizzesTable quizzes = $QuizzesTable(this);
   late final $QuestionsTable questions = $QuestionsTable(this);
   late final $QuizAttemptsTable quizAttempts = $QuizAttemptsTable(this);
+  late final $AchievementsTable achievements = $AchievementsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2350,6 +3053,7 @@ abstract class _$AppDb extends GeneratedDatabase {
     quizzes,
     questions,
     quizAttempts,
+    achievements,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -3745,6 +4449,9 @@ typedef $$QuizzesTableCreateCompanionBuilder =
       required int sectionId,
       required String title,
       Value<DateTime> createdAt,
+      Value<int> currentStreak,
+      Value<int> bestStreak,
+      Value<int> contentVersion,
     });
 typedef $$QuizzesTableUpdateCompanionBuilder =
     QuizzesCompanion Function({
@@ -3752,6 +4459,9 @@ typedef $$QuizzesTableUpdateCompanionBuilder =
       Value<int> sectionId,
       Value<String> title,
       Value<DateTime> createdAt,
+      Value<int> currentStreak,
+      Value<int> bestStreak,
+      Value<int> contentVersion,
     });
 
 final class $$QuizzesTableReferences
@@ -3834,6 +4544,21 @@ class $$QuizzesTableFilterComposer extends Composer<_$AppDb, $QuizzesTable> {
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get currentStreak => $composableBuilder(
+    column: $table.currentStreak,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get bestStreak => $composableBuilder(
+    column: $table.bestStreak,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get contentVersion => $composableBuilder(
+    column: $table.contentVersion,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3934,6 +4659,21 @@ class $$QuizzesTableOrderingComposer extends Composer<_$AppDb, $QuizzesTable> {
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get currentStreak => $composableBuilder(
+    column: $table.currentStreak,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get bestStreak => $composableBuilder(
+    column: $table.bestStreak,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get contentVersion => $composableBuilder(
+    column: $table.contentVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$QuizSectionsTableOrderingComposer get sectionId {
     final $$QuizSectionsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -3975,6 +4715,21 @@ class $$QuizzesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get currentStreak => $composableBuilder(
+    column: $table.currentStreak,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get bestStreak => $composableBuilder(
+    column: $table.bestStreak,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get contentVersion => $composableBuilder(
+    column: $table.contentVersion,
+    builder: (column) => column,
+  );
 
   $$QuizSectionsTableAnnotationComposer get sectionId {
     final $$QuizSectionsTableAnnotationComposer composer = $composerBuilder(
@@ -4086,11 +4841,17 @@ class $$QuizzesTableTableManager
                 Value<int> sectionId = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<int> currentStreak = const Value.absent(),
+                Value<int> bestStreak = const Value.absent(),
+                Value<int> contentVersion = const Value.absent(),
               }) => QuizzesCompanion(
                 id: id,
                 sectionId: sectionId,
                 title: title,
                 createdAt: createdAt,
+                currentStreak: currentStreak,
+                bestStreak: bestStreak,
+                contentVersion: contentVersion,
               ),
           createCompanionCallback:
               ({
@@ -4098,11 +4859,17 @@ class $$QuizzesTableTableManager
                 required int sectionId,
                 required String title,
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<int> currentStreak = const Value.absent(),
+                Value<int> bestStreak = const Value.absent(),
+                Value<int> contentVersion = const Value.absent(),
               }) => QuizzesCompanion.insert(
                 id: id,
                 sectionId: sectionId,
                 title: title,
                 createdAt: createdAt,
+                currentStreak: currentStreak,
+                bestStreak: bestStreak,
+                contentVersion: contentVersion,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -4234,6 +5001,7 @@ typedef $$QuestionsTableCreateCompanionBuilder =
       required String optionsJson,
       required int correctIndex,
       required String explanation,
+      Value<DateTime> createdAt,
     });
 typedef $$QuestionsTableUpdateCompanionBuilder =
     QuestionsCompanion Function({
@@ -4243,6 +5011,7 @@ typedef $$QuestionsTableUpdateCompanionBuilder =
       Value<String> optionsJson,
       Value<int> correctIndex,
       Value<String> explanation,
+      Value<DateTime> createdAt,
     });
 
 final class $$QuestionsTableReferences
@@ -4299,6 +5068,11 @@ class $$QuestionsTableFilterComposer
 
   ColumnFilters<String> get explanation => $composableBuilder(
     column: $table.explanation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4360,6 +5134,11 @@ class $$QuestionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$QuizzesTableOrderingComposer get quizId {
     final $$QuizzesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4413,6 +5192,9 @@ class $$QuestionsTableAnnotationComposer
     column: $table.explanation,
     builder: (column) => column,
   );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
   $$QuizzesTableAnnotationComposer get quizId {
     final $$QuizzesTableAnnotationComposer composer = $composerBuilder(
@@ -4472,6 +5254,7 @@ class $$QuestionsTableTableManager
                 Value<String> optionsJson = const Value.absent(),
                 Value<int> correctIndex = const Value.absent(),
                 Value<String> explanation = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
               }) => QuestionsCompanion(
                 id: id,
                 quizId: quizId,
@@ -4479,6 +5262,7 @@ class $$QuestionsTableTableManager
                 optionsJson: optionsJson,
                 correctIndex: correctIndex,
                 explanation: explanation,
+                createdAt: createdAt,
               ),
           createCompanionCallback:
               ({
@@ -4488,6 +5272,7 @@ class $$QuestionsTableTableManager
                 required String optionsJson,
                 required int correctIndex,
                 required String explanation,
+                Value<DateTime> createdAt = const Value.absent(),
               }) => QuestionsCompanion.insert(
                 id: id,
                 quizId: quizId,
@@ -4495,6 +5280,7 @@ class $$QuestionsTableTableManager
                 optionsJson: optionsJson,
                 correctIndex: correctIndex,
                 explanation: explanation,
+                createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -4898,6 +5684,251 @@ typedef $$QuizAttemptsTableProcessedTableManager =
       QuizAttempt,
       PrefetchHooks Function({bool quizId})
     >;
+typedef $$AchievementsTableCreateCompanionBuilder =
+    AchievementsCompanion Function({
+      required String id,
+      Value<bool> unlocked,
+      Value<DateTime?> unlockedAt,
+      Value<int> totalStudiedSeconds,
+      Value<int> totalQuestionsAnswered,
+      Value<int> totalQuizSessions,
+      Value<int> totalQuestionsAdded,
+      Value<int> rowid,
+    });
+typedef $$AchievementsTableUpdateCompanionBuilder =
+    AchievementsCompanion Function({
+      Value<String> id,
+      Value<bool> unlocked,
+      Value<DateTime?> unlockedAt,
+      Value<int> totalStudiedSeconds,
+      Value<int> totalQuestionsAnswered,
+      Value<int> totalQuizSessions,
+      Value<int> totalQuestionsAdded,
+      Value<int> rowid,
+    });
+
+class $$AchievementsTableFilterComposer
+    extends Composer<_$AppDb, $AchievementsTable> {
+  $$AchievementsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get unlocked => $composableBuilder(
+    column: $table.unlocked,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get unlockedAt => $composableBuilder(
+    column: $table.unlockedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalStudiedSeconds => $composableBuilder(
+    column: $table.totalStudiedSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalQuestionsAnswered => $composableBuilder(
+    column: $table.totalQuestionsAnswered,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalQuizSessions => $composableBuilder(
+    column: $table.totalQuizSessions,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalQuestionsAdded => $composableBuilder(
+    column: $table.totalQuestionsAdded,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AchievementsTableOrderingComposer
+    extends Composer<_$AppDb, $AchievementsTable> {
+  $$AchievementsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get unlocked => $composableBuilder(
+    column: $table.unlocked,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get unlockedAt => $composableBuilder(
+    column: $table.unlockedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalStudiedSeconds => $composableBuilder(
+    column: $table.totalStudiedSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalQuestionsAnswered => $composableBuilder(
+    column: $table.totalQuestionsAnswered,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalQuizSessions => $composableBuilder(
+    column: $table.totalQuizSessions,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalQuestionsAdded => $composableBuilder(
+    column: $table.totalQuestionsAdded,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AchievementsTableAnnotationComposer
+    extends Composer<_$AppDb, $AchievementsTable> {
+  $$AchievementsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<bool> get unlocked =>
+      $composableBuilder(column: $table.unlocked, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get unlockedAt => $composableBuilder(
+    column: $table.unlockedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalStudiedSeconds => $composableBuilder(
+    column: $table.totalStudiedSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalQuestionsAnswered => $composableBuilder(
+    column: $table.totalQuestionsAnswered,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalQuizSessions => $composableBuilder(
+    column: $table.totalQuizSessions,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalQuestionsAdded => $composableBuilder(
+    column: $table.totalQuestionsAdded,
+    builder: (column) => column,
+  );
+}
+
+class $$AchievementsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDb,
+          $AchievementsTable,
+          Achievement,
+          $$AchievementsTableFilterComposer,
+          $$AchievementsTableOrderingComposer,
+          $$AchievementsTableAnnotationComposer,
+          $$AchievementsTableCreateCompanionBuilder,
+          $$AchievementsTableUpdateCompanionBuilder,
+          (
+            Achievement,
+            BaseReferences<_$AppDb, $AchievementsTable, Achievement>,
+          ),
+          Achievement,
+          PrefetchHooks Function()
+        > {
+  $$AchievementsTableTableManager(_$AppDb db, $AchievementsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AchievementsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AchievementsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AchievementsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<bool> unlocked = const Value.absent(),
+                Value<DateTime?> unlockedAt = const Value.absent(),
+                Value<int> totalStudiedSeconds = const Value.absent(),
+                Value<int> totalQuestionsAnswered = const Value.absent(),
+                Value<int> totalQuizSessions = const Value.absent(),
+                Value<int> totalQuestionsAdded = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AchievementsCompanion(
+                id: id,
+                unlocked: unlocked,
+                unlockedAt: unlockedAt,
+                totalStudiedSeconds: totalStudiedSeconds,
+                totalQuestionsAnswered: totalQuestionsAnswered,
+                totalQuizSessions: totalQuizSessions,
+                totalQuestionsAdded: totalQuestionsAdded,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<bool> unlocked = const Value.absent(),
+                Value<DateTime?> unlockedAt = const Value.absent(),
+                Value<int> totalStudiedSeconds = const Value.absent(),
+                Value<int> totalQuestionsAnswered = const Value.absent(),
+                Value<int> totalQuizSessions = const Value.absent(),
+                Value<int> totalQuestionsAdded = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AchievementsCompanion.insert(
+                id: id,
+                unlocked: unlocked,
+                unlockedAt: unlockedAt,
+                totalStudiedSeconds: totalStudiedSeconds,
+                totalQuestionsAnswered: totalQuestionsAnswered,
+                totalQuizSessions: totalQuizSessions,
+                totalQuestionsAdded: totalQuestionsAdded,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AchievementsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDb,
+      $AchievementsTable,
+      Achievement,
+      $$AchievementsTableFilterComposer,
+      $$AchievementsTableOrderingComposer,
+      $$AchievementsTableAnnotationComposer,
+      $$AchievementsTableCreateCompanionBuilder,
+      $$AchievementsTableUpdateCompanionBuilder,
+      (Achievement, BaseReferences<_$AppDb, $AchievementsTable, Achievement>),
+      Achievement,
+      PrefetchHooks Function()
+    >;
 
 class $AppDbManager {
   final _$AppDb _db;
@@ -4916,4 +5947,6 @@ class $AppDbManager {
       $$QuestionsTableTableManager(_db, _db.questions);
   $$QuizAttemptsTableTableManager get quizAttempts =>
       $$QuizAttemptsTableTableManager(_db, _db.quizAttempts);
+  $$AchievementsTableTableManager get achievements =>
+      $$AchievementsTableTableManager(_db, _db.achievements);
 }

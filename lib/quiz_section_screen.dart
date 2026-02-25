@@ -26,37 +26,40 @@ class QuizSectionScreen extends StatefulWidget {
 }
 
 class _QuizSectionScreenState extends State<QuizSectionScreen> {
-  late final AppDb appDb;
   late final Stream<List<Quizze>> _quizzesStream;
-  late final Stream<Map<int, int>> _questionCountsStream;
-
-  List<Quizze> _cachedQuizzes = const [];
-  Map<int, int> _cachedQuestionCounts = const {};
+  late final Future<Map<int, int>> _questionCountsFuture;
 
   @override
   void initState() {
     super.initState();
-    appDb = AppDb();
     _quizzesStream = appDb.getQuizzesBySection(widget.sectionId);
-    _questionCountsStream = _createQuestionCountsStream();
+    _questionCountsFuture = _loadQuestionCounts();
   }
 
-  Stream<Map<int, int>> _createQuestionCountsStream() {
-    // Use a simpler approach: combine existing streams
-    return appDb.getQuizzesBySection(widget.sectionId).asyncMap((quizzes) async {
+  Future<Map<int, int>> _loadQuestionCounts() async {
+    try {
+      debugPrint('Loading question counts for section: ${widget.sectionId}');
+      final quizzes = await appDb.getQuizzesBySectionOnce(widget.sectionId);
       final Map<int, int> questionCounts = {};
+      
       for (final quiz in quizzes) {
-        final questions = await appDb.getQuestionsByQuizOnce(quiz.id);
-        questionCounts[quiz.id] = questions.length;
+        try {
+          final questions = await appDb.getQuestionsByQuizOnce(quiz.id);
+          questionCounts[quiz.id] = questions.length;
+          debugPrint('Quiz ${quiz.id} has ${questions.length} questions');
+        } catch (e) {
+          debugPrint('Error loading questions for quiz ${quiz.id}: $e');
+          questionCounts[quiz.id] = 0;
+        }
       }
+      
+      debugPrint('Loaded question counts for ${quizzes.length} quizzes');
       return questionCounts;
-    });
-  }
-
-  @override
-  void dispose() {
-    appDb.close();
-    super.dispose();
+    } catch (e, stackTrace) {
+      debugPrint('Error loading question counts: $e');
+      debugPrint('Stack trace: $stackTrace');
+      return {};
+    }
   }
 
   Future<String?> _promptForName(
@@ -217,11 +220,77 @@ class _QuizSectionScreenState extends State<QuizSectionScreen> {
             body: StreamBuilder<List<Quizze>>(
               stream: _quizzesStream,
               builder: (context, quizSnapshot) {
-                return StreamBuilder<Map<int, int>>(
-                  stream: _questionCountsStream,
+                return FutureBuilder<Map<int, int>>(
+                  future: _questionCountsFuture,
                   builder: (context, countSnapshot) {
                     final quizzes = quizSnapshot.data ?? [];
                     final questionCounts = countSnapshot.data ?? {};
+                    
+                    // Show loading state
+                    if (quizSnapshot.connectionState == ConnectionState.waiting ||
+                        countSnapshot.connectionState == ConnectionState.waiting) {
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          top: MediaQuery.of(context).padding.top + kToolbarHeight,
+                        ),
+                        child: const Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              CircularProgressIndicator(),
+                              SizedBox(height: 16),
+                              Text('Loading quiz packs...'),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+                    
+                    // Show error state
+                    if (quizSnapshot.hasError || countSnapshot.hasError) {
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          top: MediaQuery.of(context).padding.top + kToolbarHeight,
+                        ),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.error_outline,
+                                  size: 64,
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'Failed to load quiz packs',
+                                  style: Theme.of(context).textTheme.headlineSmall,
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  '${quizSnapshot.error ?? countSnapshot.error}',
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: Theme.of(context).colorScheme.error,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 24),
+                                ElevatedButton(
+                                  onPressed: () {
+                                    Navigator.of(context).pop();
+                                  },
+                                  child: const Text('Go Back'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    
                     return Padding(
                       padding: EdgeInsets.only(
                         top: MediaQuery.of(context).padding.top + kToolbarHeight,
@@ -424,19 +493,8 @@ class _QuizRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final titleStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-          color: Theme.of(context).brightness == Brightness.dark
-              ? Colors.white
-              : Colors.black87,
-        );
-    final subtitleStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).brightness == Brightness.dark
-              ? Colors.grey[400]
-              : Colors.grey[600],
-        );
-
+    print('DEBUG: _QuizRow.build - quizId: ${quiz.id}, bestStreak: ${quiz.bestStreak}');
+    
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Card(
@@ -452,10 +510,10 @@ class _QuizRow extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                // Small neutral badge
+                // Left side: Question count badge
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
@@ -475,31 +533,64 @@ class _QuizRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 16),
-                // Title and subtitle
+                const SizedBox(width: 12),
+                
+                // Center: Pack title
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Text(
+                    quiz.title,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white
+                          : Colors.black87,
+                    ),
+                  ),
+                ),
+                
+                // Right side: Best streak badge
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    color: quiz.bestStreak > 0 
+                        ? Colors.amber.withValues(alpha: 0.2)
+                        : Colors.grey.withValues(alpha: 0.1),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
+                      Icon(
+                        Icons.local_fire_department,
+                        size: 14,
+                        color: quiz.bestStreak > 0 
+                            ? Colors.amber[700]
+                            : Colors.grey[400],
+                      ),
+                      const SizedBox(width: 4),
                       Text(
-                        quiz.title,
-                        style: titleStyle,
+                        quiz.bestStreak > 0 ? '${quiz.bestStreak}' : '0',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: quiz.bestStreak > 0 
+                              ? Colors.amber[700]
+                              : Colors.grey[400],
+                        ),
                       ),
                     ],
                   ),
                 ),
-                // Play icon
-                IconButton(
-                  onPressed: onTap,
+                
+                // Menu button
+                PopupMenuButton<String>(
                   icon: Icon(
-                    Icons.play_arrow,
+                    Icons.more_vert,
+                    size: 20,
                     color: Theme.of(context).brightness == Brightness.dark
                         ? Colors.grey[400]
                         : Colors.grey[600],
                   ),
-                ),
-                // Menu button
-                PopupMenuButton<String>(
                   onSelected: (value) {
                     switch (value) {
                       case 'rename':
@@ -516,12 +607,6 @@ class _QuizRow extends StatelessWidget {
                         break;
                     }
                   },
-                  icon: Icon(
-                    Icons.more_vert,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Colors.grey[400]
-                        : Colors.grey[600],
-                  ),
                   itemBuilder: (context) => [
                     const PopupMenuItem<String>(
                       value: 'rename',

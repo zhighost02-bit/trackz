@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:study_tracker/data/app_db.dart';
+import 'package:study_tracker/achievements_store.dart';
 import 'package:study_tracker/quiz_pack.dart';
 import 'package:study_tracker/quiz_models.dart';
 
@@ -201,6 +202,7 @@ class ImportService {
                     .toList();
                 await appDb.insertQuestions(quizId, questions);
                 questionsInserted += questions.length;
+                await AchievementsStore.instance.addQuestionsAdded(appDb, questions.length);
               }
               continue;
             } else {
@@ -232,6 +234,7 @@ class ImportService {
                 .toList();
             await appDb.insertQuestions(quizId, questions);
             questionsInserted += questions.length;
+            await AchievementsStore.instance.addQuestionsAdded(appDb, questions.length);
           }
         }
       });
